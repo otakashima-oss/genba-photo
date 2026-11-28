@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v14.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v14.png">
+<link rel="icon" href="icons/icon-192-v15.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v15.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
@@ -159,7 +159,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版14</span></h1>
+    <h1>現場写真 <span class="ver">版15</span></h1>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
   <nav class="tabs">
@@ -219,9 +219,10 @@
       <div class="selbar"><span id="sel-count">送る写真は、右上の ○ を押して選びます</span><span id="usage" class="usage"></span><button id="sel-clear" type="button" hidden>選ぶのをやめる</button></div>
       <button id="sel-send" class="btn ok" type="button" disabled>ドライブへ送る</button>
       <div class="two" style="margin-top:8px">
+        <button id="sel-pdf" class="btn sub" type="button" disabled>📄 報告書PDF</button>
         <button id="sel-share" class="btn sub" type="button" disabled>📤 ほかの人に渡す</button>
-        <button id="sel-del" class="btn sub danger" type="button" disabled>消す</button>
       </div>
+      <button id="sel-del" class="btn sub danger" type="button" disabled style="margin-top:8px">消す</button>
     </footer>
   </div>
 </div>
@@ -245,6 +246,19 @@
       <button id="v-del" class="btn sub danger" type="button">消す</button>
     </div>
   </div>
+</div>
+
+<!-- 報告書PDF：携帯の中で作り、押したその場で共有画面を開く（iPhone の決まり） -->
+<div id="rep" class="overlay" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="rep-title">
+    <h2 id="rep-title">報告書PDF</h2>
+    <p id="rep-info" class="hint" style="font-size:.95rem;color:var(--text)"></p>
+    <p class="hint" style="margin-top:8px">A4の報告書（1ページに写真3枚、撮影日時・撮影者・コメント付き）です。下のボタンで共有の画面が開くので、<b>メール</b>・<b>LINE</b>・<b>AirDrop</b> などを選んで送ってください。</p>
+    <button id="rep-go" class="btn ok" type="button" style="margin-top:12px">メール・LINE で送る</button>
+    <a id="rep-open" class="btn sub" style="text-align:center;text-decoration:none;margin-top:8px" target="_blank" rel="noopener">開いて見る</a>
+    <a id="rep-dl" class="btn sub" style="text-align:center;text-decoration:none;margin-top:8px" hidden>ファイルを保存する</a>
+    <button id="rep-close" class="btn sub" type="button">閉じる</button>
+  </section>
 </div>
 
 <!-- ほかの人に渡す：ファイルを作ってから、押したその場で共有画面を開く（iPhone の決まり） -->
@@ -271,7 +285,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：14（すべての文字をひとまわり大きく・過去の写真を大きく）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：15（過去の写真から報告書PDFを作って送れる）</p>
   </section>
 </div>
 

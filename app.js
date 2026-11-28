@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版14）
+/* 現場写真：画面の動き（版15）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -414,6 +414,7 @@
     $('sel-clear').hidden = !n; $('usage').hidden = !!n;
     $('sel-send').disabled = !n || sendingNow;
     $('sel-share').disabled = !n || sendingNow;
+    $('sel-pdf').disabled = !n || sendingNow;
     $('sel-del').disabled = !n || sendingNow;
     if (!sendingNow) $('sel-send').textContent = n ? n + '枚をドライブへ送る' : 'ドライブへ送る';
   }
@@ -669,6 +670,144 @@
     });
   };
   $('share-close').onclick = function () { $('share').hidden = true; };
+
+  // ---------- 報告書PDF（版15） ----------
+  // 選んだ写真で、事務所の報告書と同じ形（A4縦・1ページに3枚）の PDF を携帯の中で作る。
+  // 1ページを canvas に描いて JPEG にし、その画像を1ページずつ並べた PDF にする（日本語の文字もそのまま出る）
+  var repFile = null, repUrl = null;
+  var PX = 1240, PY = 1754, MM = PX / 210; // A4 を 150dpi で描く。MM = 1mm の点の数
+  var FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo","Noto Sans JP",sans-serif';
+  function wrapText(ctx, text, maxW, maxLines) {
+    var lines = [];
+    String(text || '').split('\n').forEach(function (para) {
+      var cur = '';
+      Array.from(para).forEach(function (ch) {
+        if (ctx.measureText(cur + ch).width > maxW && cur) { lines.push(cur); cur = ch; } else cur += ch;
+      });
+      lines.push(cur);
+    });
+    if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + '…'; }
+    return lines;
+  }
+  function drawPage(pg, items, site, head, pageNo, pageAll) {
+    var c = document.createElement('canvas'); c.width = PX; c.height = PY;
+    var x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, PX, PY);
+    x.fillStyle = '#1f2933'; x.textBaseline = 'top';
+    var L = 12 * MM, W = PX - 24 * MM, y = 12 * MM;
+    if (head) {
+      x.font = '700 ' + Math.round(6 * MM) + 'px ' + FONT; x.textAlign = 'center';
+      x.fillText('工 事 写 真 報 告 書', PX / 2, y); y += 10 * MM; x.textAlign = 'left';
+      x.font = '700 ' + Math.round(4.2 * MM) + 'px ' + FONT; x.fillText('現場名：' + site, L, y); y += 6.5 * MM;
+      x.font = Math.round(3.2 * MM) + 'px ' + FONT; x.fillStyle = '#5b6875';
+      x.fillText(head.info, L, y); y += 5 * MM;
+      if (head.note) { wrapText(x, '現場のコメント：' + head.note, W, 2).forEach(function (t) { x.fillText(t, L, y); y += 4.6 * MM; }); }
+      y += 2 * MM; x.fillStyle = '#1f2933';
+    } else {
+      x.font = Math.round(3.2 * MM) + 'px ' + FONT; x.fillStyle = '#5b6875';
+      x.fillText('現場名：' + site, L, y); y += 7 * MM; x.fillStyle = '#1f2933';
+    }
+    var H = 74 * MM, PW = 104 * MM;
+    pg.forEach(function (it) {
+      x.strokeStyle = '#8a97a6'; x.lineWidth = 2; x.strokeRect(L, y, W, H);
+      x.fillStyle = '#fafbfc'; x.fillRect(L + 1, y + 1, PW - 2, H - 2);
+      x.beginPath(); x.moveTo(L + PW, y); x.lineTo(L + PW, y + H); x.stroke();
+      if (it.img) {
+        var k = Math.min((PW - 4 * MM) / it.img.width, (H - 4 * MM) / it.img.height);
+        var iw = it.img.width * k, ih = it.img.height * k;
+        x.drawImage(it.img, L + (PW - iw) / 2, y + (H - ih) / 2, iw, ih);
+      }
+      var tx = L + PW, tw = W - PW, th = 18 * MM, row = 9 * MM;
+      var rows = [['No.', String(it.no)], ['撮影日時', it.r.shot], ['撮影者', it.r.employee || '']];
+      rows.forEach(function (rw, i) {
+        var ry = y + i * row;
+        x.fillStyle = '#e8eef5'; x.fillRect(tx + 1, ry + 1, th, row - 1);
+        x.strokeStyle = '#c9d3de'; x.beginPath(); x.moveTo(tx, ry + row); x.lineTo(tx + tw, ry + row); x.stroke();
+        x.fillStyle = '#1f2933'; x.font = Math.round(3 * MM) + 'px ' + FONT; x.fillText(rw[0], tx + 2 * MM, ry + 2.6 * MM);
+        x.font = Math.round(3.5 * MM) + 'px ' + FONT; x.fillText(rw[1], tx + th + 2 * MM, ry + 2.3 * MM);
+      });
+      var cy = y + 3 * row;
+      x.fillStyle = '#e8eef5'; x.fillRect(tx + 1, cy, th, H - 3 * row - 1);
+      x.fillStyle = '#1f2933'; x.font = Math.round(3 * MM) + 'px ' + FONT; x.fillText('コメント', tx + 2 * MM, cy + 2.6 * MM);
+      x.font = Math.round(3.5 * MM) + 'px ' + FONT;
+      wrapText(x, it.r.comment || '', tw - th - 4 * MM, Math.floor((H - 3 * row - 3 * MM) / (5.4 * MM))).forEach(function (t, i) { x.fillText(t, tx + th + 2 * MM, cy + 2.3 * MM + i * 5.4 * MM); });
+      y += H + 4 * MM;
+    });
+    x.font = Math.round(3 * MM) + 'px ' + FONT; x.fillStyle = '#5b6875'; x.textAlign = 'center';
+    x.fillText(pageNo + ' / ' + pageAll + ' ページ', PX / 2, PY - 10 * MM);
+    return new Promise(function (ok) { c.toBlob(function (b) { b.arrayBuffer().then(function (buf) { ok(new Uint8Array(buf)); }); }, 'image/jpeg', 0.85); });
+  }
+  // JPEG を1枚ずつ A4 ページに貼った PDF を作る（ライブラリを使わない最小の形）
+  function makePdf(jpegs) {
+    var enc = new TextEncoder(), parts = [], size = 0, offs = [];
+    function add(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); size += b.length; }
+    function obj(n, body) { offs[n] = size; add(n + ' 0 obj\n'); body(); add('\nendobj\n'); }
+    var n = jpegs.length, kids = [];
+    for (var i = 0; i < n; i++) kids.push((3 + i * 3) + ' 0 R');
+    add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    obj(1, function () { add('<< /Type /Catalog /Pages 2 0 R >>'); });
+    obj(2, function () { add('<< /Type /Pages /Count ' + n + ' /Kids [' + kids.join(' ') + '] >>'); });
+    jpegs.forEach(function (j, i) {
+      var p = 3 + i * 3, cs = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q';
+      obj(p, function () { add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ' + (p + 2) + ' 0 R >> >> /Contents ' + (p + 1) + ' 0 R >>'); });
+      obj(p + 1, function () { add('<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream'); });
+      obj(p + 2, function () { add('<< /Type /XObject /Subtype /Image /Width ' + PX + ' /Height ' + PY + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + j.length + ' >>\nstream\n'); add(j); add('\nendstream'); });
+    });
+    var xref = size, total = 3 + n * 3;
+    var t = 'xref\n0 ' + total + '\n0000000000 65535 f \n';
+    for (var k = 1; k < total; k++) t += ('000000000' + offs[k]).slice(-10) + ' 00000 n \n';
+    add(t + 'trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  $('sel-pdf').onclick = function () {
+    var list = recs.filter(function (r) { return sel[r.id]; }).sort(function (a, b) { return (a.site + a.shot + a.id).localeCompare(b.site + b.shot + b.id); });
+    if (!list.length) return;
+    show('報告書PDFを作っています…', 'info');
+    $('sel-pdf').disabled = true;
+    Promise.all(list.map(function (r) { return idb.getPhoto(r.id).then(function (d) { return d ? loadImage('data:image/jpeg;base64,' + d) : null; }, function () { return null; }); }))
+      .then(function (imgs) {
+        // 現場ごとに分けて、1ページ目に見出し、あとは1ページに3枚
+        var bySite = [], pages = [];
+        list.forEach(function (r, i) {
+          var g = bySite.filter(function (b) { return b.site === r.site; })[0];
+          if (!g) { g = { site: r.site, items: [] }; bySite.push(g); }
+          g.items.push({ r: r, img: imgs[i], no: g.items.length + 1 });
+        });
+        bySite.forEach(function (g) {
+          var days = g.items.map(function (it) { return it.r.shot.slice(0, 10); }).sort();
+          var who = []; g.items.forEach(function (it) { if (it.r.employee && who.indexOf(it.r.employee) < 0) who.push(it.r.employee); });
+          var info = '撮影日：' + (days[0] === days[days.length - 1] ? days[0] : days[0] + '〜' + days[days.length - 1]) + '　撮影者：' + who.join('、') + '　写真：' + g.items.length + '枚　作成：' + now().slice(0, 10);
+          for (var i = 0; i < g.items.length; i += 3) pages.push({ site: g.site, items: g.items.slice(i, i + 3), head: i === 0 ? { info: info, note: noteOf(g.site) } : null });
+        });
+        return pages.reduce(function (pr, pg, i) {
+          return pr.then(function (acc) { return drawPage(pg, pg.items, pg.site, pg.head, i + 1, pages.length).then(function (j) { acc.push(j); return acc; }); });
+        }, Promise.resolve([])).then(function (jpegs) {
+          var d = new Date();
+          var name = '工事写真報告書_' + (bySite.length === 1 ? safeName(bySite[0].site).slice(0, 20) : '複数の現場') + '_' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.pdf';
+          repFile = new File([makePdf(jpegs)], name, { type: 'application/pdf' });
+          if (repUrl) URL.revokeObjectURL(repUrl);
+          repUrl = URL.createObjectURL(repFile);
+          $('rep-info').textContent = '準備ができました：' + bySite.map(function (g) { return g.site; }).join('、') + '　写真 ' + list.length + '枚・' + jpegs.length + 'ページ（約' + sizeText(repFile.size) + '）';
+          var canShare = navigator.share && navigator.canShare && navigator.canShare({ files: [repFile] });
+          $('rep-go').hidden = !canShare;
+          $('rep-open').href = repUrl;
+          var dl = $('rep-dl'); dl.hidden = !!canShare; dl.href = repUrl; dl.download = repFile.name;
+          hideMsg(); $('rep').hidden = false;
+        });
+      }).catch(function () { show('報告書PDFを作れませんでした。写真の枚数を減らして、もう一度ためしてください。', 'err'); })
+      .then(function () { showSelBar(); });
+  };
+  $('rep-go').onclick = function () {
+    if (!repFile) return;
+    navigator.share({ files: [repFile], title: repFile.name.replace(/\.pdf$/, '') }).then(function () {
+      $('rep').hidden = true; show('報告書PDFを送りました。', 'good');
+    }, function (e) {
+      if (e && e.name === 'AbortError') return;
+      $('rep-dl').hidden = false;
+      show('共有の画面を開けませんでした。「ファイルを保存する」で保存してから送ってください。', 'err');
+    });
+  };
+  $('rep-close').onclick = function () { $('rep').hidden = true; };
 
   // ---------- 受け取る ----------
   $('recv-file').onchange = function () {
