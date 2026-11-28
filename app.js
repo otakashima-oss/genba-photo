@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版15）
+/* 現場写真：画面の動き（版16）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -64,8 +64,10 @@
     });
   }
   var idb = {
-    getDraft: function () { return tx('draft', 'readonly', function (s) { return s.get('photos'); }); },
-    setDraft: function (v) { return tx('draft', 'readwrite', function (s) { s.delete('photo'); if (v) s.put(v, 'photos'); else s.delete('photos'); }); },
+    // 撮っている途中の写真は、現場ごとに { 現場名: [写真…] } で残す（版16）。'photos' は版15までの1つだけの下書き
+    getDrafts: function () { return tx('draft', 'readonly', function (s) { return s.get('bysite'); }); },
+    getOldDraft: function () { return tx('draft', 'readonly', function (s) { return s.get('photos'); }); },
+    setDrafts: function (v) { return tx('draft', 'readwrite', function (s) { s.delete('photo'); s.delete('photos'); s.put(v, 'bysite'); }); },
     allRecords: function () { return tx('records', 'readonly', function (s) { return s.getAll(); }).then(function (l) { return l || []; }); },
     putRecord: function (r) { return tx('records', 'readwrite', function (s) { s.put(r); }); },
     getPhoto: function (id) { return tx('photos', 'readonly', function (s) { return s.get(id); }); },
@@ -101,29 +103,16 @@
   function showView(v) {
     $('v-shoot').hidden = v !== 'shoot'; $('v-past').hidden = v !== 'past';
     $('tab-shoot').className = v === 'shoot' ? 'on' : ''; $('tab-past').className = v === 'past' ? 'on' : '';
-    if (v === 'past') renderPast();
+    if (v === 'past') renderPast(); else showShoot();
   }
   $('tab-shoot').onclick = function () { showView('shoot'); };
   $('tab-past').onclick = function () { showView('past'); };
 
-  // ---------- 現場名（前に使ったものを候補に出す） ----------
+  // ---------- 現場（版16：最初の画面は現場リスト。現場を選ぶと、その現場の撮影になる） ----------
   function sites() { try { return JSON.parse(store.get('sites') || '[]'); } catch (e) { return []; } }
-  function showSites() {
-    $('site-list').innerHTML = '';
-    sites().forEach(function (s) { var o = document.createElement('option'); o.value = s; $('site-list').appendChild(o); });
-    // 新しく使った順に8件までボタンで並べる（押すと現場名に入る）
-    var box = $('recent'); box.innerHTML = '';
-    sites().slice(0, 8).forEach(function (s) {
-      var b = document.createElement('button'); b.type = 'button'; b.textContent = s;
-      if (s === $('site').value.trim()) b.className = 'on';
-      b.onclick = function () { $('site').value = s; store.set('site', s); showSites(); showNote(); };
-      box.appendChild(b);
-    });
-    box.hidden = !sites().length;
-  }
-  function rememberSite(s) { store.set('sites', JSON.stringify([s].concat(sites().filter(function (x) { return x !== s; })).slice(0, 30))); showSites(); }
+  function rememberSite(s) { store.set('sites', JSON.stringify([s].concat(sites().filter(function (x) { return x !== s; })).slice(0, 50))); }
 
-  // ---------- 現場のコメント（現場ごとに1つ。同じ現場名を選ぶと前のコメントが出る） ----------
+  // ---------- 現場のコメント（現場ごとに1つ） ----------
   function notes() { try { return JSON.parse(store.get('site_notes') || '{}'); } catch (e) { return {}; } }
   function noteOf(site) { return notes()[site] || ''; }
   function setNote(site, v) {
@@ -132,26 +121,74 @@
     if (v.trim()) n[site] = v; else delete n[site];
     store.set('site_notes', JSON.stringify(n));
   }
-  var noteSite = ''; // コメント欄がいま表している現場
-  function showNote() { noteSite = $('site').value.trim(); $('site-note').value = noteOf(noteSite); }
-  $('site-note').addEventListener('input', function () {
-    var s = $('site').value.trim();
-    if (!s) return; // 現場名がないときは、保存のときにまとめて入れる
-    noteSite = s; setNote(s, $('site-note').value);
-  });
-  $('site').value = store.get('site');
-  $('site').addEventListener('input', function () { store.set('site', $('site').value); showSites(); });
-  // 現場名を入れ終わったら、その現場のコメントを出す（書きかけのコメントがあって、その現場にまだコメントがなければ、そのまま使う）
-  $('site').addEventListener('change', function () {
-    var s = $('site').value.trim(), cur = $('site-note').value;
-    if (s && !noteOf(s) && cur.trim() && !noteSite) { setNote(s, cur); noteSite = s; return; }
-    showNote();
-  });
-  showSites(); showNote();
+
+  var curSite = ''; // いま撮っている現場（空なら現場リスト）。カメラから戻って画面が読み直されたときだけ続きにする
+  try { curSite = sessionStorage.getItem('cur_site') || ''; } catch (e) {}
+  var drafts = {};  // 現場名 → 撮っている途中の写真
+  var photos = [];  // いまの現場の撮っている途中の写真（drafts[curSite] と同じもの）
+  function setPhotos(arr) { photos = arr; if (curSite) drafts[curSite] = arr; }
+  // 現場リストの順：最近使った現場 → 保存した写真がある現場。撮影途中の現場はいちばん上
+  function allSiteNames() {
+    var l = sites().slice(), rs = (recs || []).slice().sort(function (a, b) { return String(b.created || b.shot).localeCompare(String(a.created || a.shot)); });
+    rs.forEach(function (r) { if (l.indexOf(r.site) < 0) l.push(r.site); });
+    var busy = Object.keys(drafts).filter(function (k) { return drafts[k].length; });
+    return busy.concat(l.filter(function (x) { return busy.indexOf(x) < 0; }));
+  }
+  function renderSiteList() {
+    var box = $('shoot-site-list'); box.innerHTML = '';
+    var l = allSiteNames();
+    if (!l.length) box.appendChild(el('div', 'empty', 'まだ現場がありません。上に現場名を入れて「＋ 新しい現場」を押してください。'));
+    l.forEach(function (site) {
+      var mine = (recs || []).filter(function (r) { return r.site === site; }), dr = drafts[site] || [];
+      var row = el('button', 'srow'); row.type = 'button';
+      var last = mine.slice().sort(function (a, b) { return b.shot.localeCompare(a.shot); })[0];
+      var t = last ? last.thumb : (dr.length ? dr[dr.length - 1].thumb : '');
+      if (t) { var img = el('img', 'sthumb'); img.alt = ''; img.src = 'data:image/jpeg;base64,' + t; row.appendChild(img); } else row.appendChild(el('span', 'sicon', '📷'));
+      var body = el('div', 'sbody');
+      body.appendChild(el('b', '', site));
+      body.appendChild(mine.length ? siteInfo(mine) : el('span', 'sinfo', '保存した写真はまだありません'));
+      if (noteOf(site)) body.appendChild(el('div', 'snote', noteOf(site)));
+      if (dr.length) body.appendChild(el('div', 'sdraft', '撮影中 ' + dr.length + '枚（まだ保存していません）'));
+      row.appendChild(body);
+      row.appendChild(el('span', 'arrow', '›'));
+      row.onclick = function () { openShootSite(site); };
+      box.appendChild(row);
+    });
+  }
+  function openShootSite(site) {
+    curSite = site; try { sessionStorage.setItem('cur_site', site); } catch (e) {}
+    rememberSite(site);
+    setPhotos(drafts[site] || []);
+    $('s-name').textContent = site;
+    $('site-note').value = noteOf(site);
+    showShoot(); render();
+    var l = $('list'); l.scrollTop = 0;
+  }
+  function showShoot() {
+    var on = !!curSite;
+    $('shoot-sites').hidden = on; $('shoot-site').hidden = !on; $('shoot-foot').hidden = !on;
+    if (!on) return renderSiteList();
+    var n = (recs || []).filter(function (r) { return r.site === curSite; }).length;
+    $('s-see').textContent = n ? 'この現場の写真（' + n + '枚）' : '保存した写真なし';
+    $('s-see').disabled = !n;
+  }
+  $('s-back').onclick = function () {
+    curSite = ''; try { sessionStorage.removeItem('cur_site'); } catch (e) {}
+    showShoot(); $('shoot-site-list').scrollTop = 0;
+  };
+  $('s-see').onclick = function () { openSite = curSite; showView('past'); $('past-list').scrollTop = 0; };
+  $('site-note').addEventListener('input', function () { if (curSite) setNote(curSite, $('site-note').value); });
+  function startNew() {
+    var s = $('new-site').value.trim().replace(/\s+/g, ' ');
+    if (!s) { show('新しい現場名を入れてください。', 'err'); $('new-site').focus(); return; }
+    $('new-site').value = ''; $('new-site').blur(); hideMsg();
+    openShootSite(s);
+  }
+  $('new-site-go').onclick = startNew;
+  $('new-site').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); startNew(); } });
 
   // ---------- 撮った写真の一覧（何枚でも。1枚ごとにコメント） ----------
   // photos：[{ key, data: base64(JPEG), thumb: base64(小さいJPEG), shot: 'YYYY-MM-DD HH:MM', comment }]。携帯の中（draft）にも残す
-  var photos = [];
   function pad(n) { return ('0' + n).slice(-2); }
   function fmt(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function now() { return fmt(new Date()); }
@@ -207,22 +244,26 @@
   // 大きい写真（base64）から一覧用の小さい写真を作る（版11までの下書き・送れていない写真用）
   function thumbOf(b64) { return loadImage('data:image/jpeg;base64,' + b64).then(function (img) { return shrink(img, THUMB_PX, 0.7); }, function () { return ''; }); }
   // 1枚を縮めて一覧に足す
-  function addFile(file, fromCamera) {
+  function addFile(file, fromCamera, into) {
     var shotP = file.arrayBuffer ? file.arrayBuffer().then(exifDate, function () { return null; }) : Promise.resolve(null);
     return Promise.all([loadImage(file), shotP]).then(function (r) {
       var img = r[0];
       var shot = r[1] || (fromCamera ? now() : (file.lastModified ? fmt(new Date(file.lastModified)) : now()));
-      photos.push({ key: newKey(), data: shrink(img, MAX_PX, QUALITY), thumb: shrink(img, THUMB_PX, 0.7), shot: shot, comment: '' });
+      into.push({ key: newKey(), data: shrink(img, MAX_PX, QUALITY), thumb: shrink(img, THUMB_PX, 0.7), shot: shot, comment: '' });
     });
   }
   function addFiles(files, fromCamera) {
     files = Array.prototype.slice.call(files || []);
     if (!files.length) return;
     show(files.length > 1 ? files.length + '枚の写真を準備しています…' : '写真を準備しています…', 'info');
-    files.reduce(function (p, f) { return p.then(function () { return addFile(f, fromCamera).catch(function () {}); }); }, Promise.resolve())
+    var into = photos; // 選んだときの現場に足す（途中で現場を変えても混ざらない）
+    files.reduce(function (p, f) { return p.then(function () { return addFile(f, fromCamera, into).catch(function () {}); }); }, Promise.resolve())
       .then(function () { saveDraft(); render(); hideMsg(); var l = $('list'); l.scrollTop = l.scrollHeight; });
   }
-  function saveDraft() { idb.setDraft(photos.length ? photos : null).catch(function () {}); }
+  function saveDraft() {
+    var o = {}; Object.keys(drafts).forEach(function (k) { if (drafts[k].length) o[k] = drafts[k]; });
+    idb.setDrafts(o).catch(function () {});
+  }
   var draftTimer = null;
   function saveDraftLater() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 400); }
 
@@ -240,7 +281,7 @@
       ['input', 'change', 'compositionend', 'blur'].forEach(function (ev) { ta.addEventListener(ev, function () { p.comment = ta.value; saveDraftLater(); }); });
       card.querySelector('.del').onclick = function () {
         if ((p.comment || '').trim() && !confirm(i + 1 + '枚目の写真とコメントを外しますか？')) return;
-        photos = photos.filter(function (x) { return x.key !== p.key; }); saveDraft(); render();
+        setPhotos(photos.filter(function (x) { return x.key !== p.key; })); saveDraft(); render();
       };
       list.appendChild(card);
     });
@@ -251,20 +292,29 @@
   $('camera').onchange = function () { addFiles(this.files, true); this.value = ''; };
   $('album').onchange = function () { addFiles(this.files, false); this.value = ''; };
   // カメラから戻ったときに画面が読み直されても、撮った写真とコメントは残す
-  idb.getDraft().then(function (l) { if (Array.isArray(l) && l.length && !photos.length) { photos = l; render(); } }, function () {});
+  // 撮っている途中の写真を読み込む（版15までの1つだけの下書きは、最後に使った現場名の下書きにする）
+  Promise.all([idb.getDrafts().catch(function () { return null; }), idb.getOldDraft().catch(function () { return null; })]).then(function (r) {
+    var d = r[0] && typeof r[0] === 'object' ? r[0] : {};
+    Object.keys(d).forEach(function (k) { if (Array.isArray(d[k]) && d[k].length) drafts[k] = d[k]; });
+    if (Array.isArray(r[1]) && r[1].length) {
+      var s0 = (store.get('site') || '').trim() || '現場名なし';
+      drafts[s0] = (drafts[s0] || []).concat(r[1]); saveDraft();
+    }
+    if (curSite) openShootSite(curSite); else showShoot();
+  });
 
   // ---------- アプリに保存（送らない） ----------
   // 保存した写真：{ id, site, employee, shot, created, comment, thumb, size, sentAt }（大きい写真は photos に別に入れる）
   var recs = [];
-  function loadRecords() { return idb.allRecords().then(function (l) { recs = l; updateBadge(); }); }
+  function loadRecords() { return idb.allRecords().then(function (l) { recs = l; updateBadge(); if (!$('v-shoot').hidden) showShoot(); }); }
   var saving = false;
   $('save').onclick = function () {
-    var name = store.get('employee'), site = $('site').value.trim();
+    var name = store.get('employee'), site = curSite;
     if (!name) { openSettings(); show('先に撮影者（社員名）を登録してください。', 'err'); return; }
-    if (!site) { show('現場名を入れてください。', 'err'); $('site').focus(); return; }
+    if (!site) return;
     if (!photos.length) { show('写真を撮ってください。', 'err'); return; }
     rememberSite(site);
-    setNote(site, $('site-note').value); noteSite = site; // 現場のコメントも、この現場のものとして残す
+    setNote(site, $('site-note').value); // 現場のコメントも、この現場のものとして残す
     saving = true; render();
     var list = photos.slice(), created = now();
     Promise.all(list.map(function (p) { return p.thumb ? p.thumb : thumbOf(p.data); })).then(function (thumbs) {
@@ -274,7 +324,8 @@
       return idb.addAll(items);
     }).then(function () {
       var keys = list.map(function (p) { return p.key; });
-      photos = photos.filter(function (p) { return keys.indexOf(p.key) < 0; });
+      drafts[site] = (drafts[site] || []).filter(function (p) { return keys.indexOf(p.key) < 0; });
+      if (curSite === site) photos = drafts[site];
       saving = false; saveDraft(); render(); askPersist();
       return loadRecords().then(function () { show('「' + site + '」の写真 ' + list.length + ' 枚をアプリに保存しました。送るときは「過去の写真」で選んで送ります。', 'good'); });
     }).catch(function () {
@@ -405,7 +456,7 @@
   $('sh-note').addEventListener('input', function () {
     if (!openSite) return;
     setNote(openSite, $('sh-note').value);
-    if ($('site').value.trim() === openSite) $('site-note').value = $('sh-note').value;
+    if (curSite === openSite) $('site-note').value = $('sh-note').value;
   });
   function selIds() { return recs.filter(function (r) { return sel[r.id]; }).map(function (r) { return r.id; }); }
   function showSelBar() {
@@ -834,7 +885,7 @@
             if (!v || mine.indexOf(v) >= 0) return;
             setNote(s, mine ? mine + '\n（' + (j.from || 'ほかの人') + ' さんから）' + v : v);
           });
-          showNote();
+          if (curSite) $('site-note').value = noteOf(curSite);
           if (fresh.length) {
             // 受け取った現場を、現場名の候補にも入れる
             var ss = []; fresh.forEach(function (x) { if (ss.indexOf(x.site) < 0) ss.push(x.site); });
