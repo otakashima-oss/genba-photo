@@ -13,7 +13,7 @@
    設定（config.js）：window.GOOGLE_CLIENT_ID */
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var MAX_SEC = 90, MAX_PX = 1600, QUALITY = 0.82, THUMB_PX = 320;
+  var MAX_SEC = 90, MAX_PX = 1600, QUALITY = 0.82, THUMB_PX = 480;
   var DRIVE = 'https://www.googleapis.com/auth/drive.file'; // このアプリが作ったファイルだけを扱える許可
   var SCOPE = DRIVE + ' email';
   var FOLDER = '現場写真（アプリ）';
