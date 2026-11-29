@@ -6,13 +6,21 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v16.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v16.png">
+<link rel="icon" href="icons/icon-192-v17.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v17.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
+  .sitebox { flex: none; display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .sitebox .srow { border: 0; border-radius: 0; }
+  .sacts { display: flex; border-top: 1px solid var(--line); }
+  .sacts .ssend + .ssend { border-left: 1px solid var(--line); }
+  .ssend { flex: 1; border: 0; background: #eef4fb; color: var(--main); font: inherit; font-weight: 700; font-size: .9rem; padding: 9px; }
+  .ssend.done { background: #f2faf4; color: var(--ok); font-weight: 400; }
+  .ssend:disabled { opacity: .5; }
+  .card .csent { color: var(--ok); font-weight: 700; }
   /* 画面の高さに収める。一覧の部分だけがスクロールする */
   :root { --main: #1f5fa8; --main-dark: #174a84; --on-main: #fff; --rec: #d93025; --ok: #1e7b3a; --bg: #f3f6fa; --text: #1f2933; --sub: #5b6875; --line: #c9d3de; --white: #fff; }
   * { box-sizing: border-box; }
@@ -85,7 +93,7 @@
   .card .del { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: .9rem; line-height: 26px; padding: 0; }
   .card .interim { font-size: .8rem; color: var(--sub); min-height: 0; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(217,48,37,.5); } 100% { box-shadow: 0 0 0 10px rgba(217,48,37,0); } }
-  .photo-btns { flex: none; display: flex; gap: 8px; }
+  .photo-btns { flex: none; display: flex; gap: 8px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   .photo-btns label { flex: 1; text-align: center; padding: 10px 6px; border-radius: 8px; font-weight: 700; font-size: .95rem; background: var(--main); color: var(--on-main); }
   .photo-btns label.sub { background: var(--white); color: var(--main); border: 1px solid var(--main); }
   .photo-btns input { display: none; }
@@ -167,7 +175,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版16</span></h1>
+    <h1>現場写真 <span class="ver">版17</span></h1>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
   <nav class="tabs">
@@ -195,16 +203,13 @@
         <textarea id="site-note" placeholder="この現場のコメント（工事の内容・注意点など）"></textarea>
       </div>
       <div class="list" id="list">
-        <div class="empty" id="empty">下のボタンで写真を撮ってください。<br>何枚でも続けて撮れます。写真ごとにコメントを入れて「アプリに保存」します。<br>コメントは、欄を押してキーボードの 🎤（マイク）で話しても入れられます。</div>
+        <div class="empty" id="empty">下のボタンで写真を撮ってください。<br>何枚でも続けて撮れます。撮った写真は、すぐ携帯に保存されます。写真ごとのコメントは、あとからでも書けます。<br>コメントは、欄を押してキーボードの 🎤（マイク）で話しても入れられます。</div>
       </div>
       <div class="photo-btns">
         <label>📷 写真を撮る<input id="camera" type="file" accept="image/*" capture="environment"></label>
         <label class="sub">🖼 アルバムから<input id="album" type="file" accept="image/*" multiple></label>
       </div>
     </main>
-    <footer id="shoot-foot" hidden>
-      <button id="save" class="btn ok" type="button" disabled>写真を撮ってください</button>
-    </footer>
   </div>
 
   <!-- 過去の写真：探す・見る・選んで送る -->
@@ -229,7 +234,7 @@
       <div class="list" id="past-list"></div>
     </main>
     <footer>
-      <div class="selbar"><span id="sel-count">送る写真は、右上の ○ を押して選びます</span><span id="usage" class="usage"></span><button id="sel-clear" type="button" hidden>選ぶのをやめる</button></div>
+      <div class="selbar"><span id="sel-count">現場を選んでください</span><span id="usage" class="usage"></span><button id="sel-clear" type="button" hidden>選ぶのをやめる</button></div>
       <button id="sel-send" class="btn ok" type="button" disabled>ドライブへ送る</button>
       <div class="two" style="margin-top:8px">
         <button id="sel-pdf" class="btn sub" type="button" disabled>📄 報告書PDF</button>
@@ -298,7 +303,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：16（最初に現場リスト・現場ごとに撮る）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：17（撮ったらすぐ保存・現場ごとにドライブへ送る）</p>
   </section>
 </div>
 

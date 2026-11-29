@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版16）
+/* 現場写真：画面の動き（版17）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -124,31 +124,26 @@
 
   var curSite = ''; // いま撮っている現場（空なら現場リスト）。カメラから戻って画面が読み直されたときだけ続きにする
   try { curSite = sessionStorage.getItem('cur_site') || ''; } catch (e) {}
-  var drafts = {};  // 現場名 → 撮っている途中の写真
-  var photos = [];  // いまの現場の撮っている途中の写真（drafts[curSite] と同じもの）
-  function setPhotos(arr) { photos = arr; if (curSite) drafts[curSite] = arr; }
   // 現場リストの順：最近使った現場 → 保存した写真がある現場。撮影途中の現場はいちばん上
   function allSiteNames() {
     var l = sites().slice(), rs = (recs || []).slice().sort(function (a, b) { return String(b.created || b.shot).localeCompare(String(a.created || a.shot)); });
     rs.forEach(function (r) { if (l.indexOf(r.site) < 0) l.push(r.site); });
-    var busy = Object.keys(drafts).filter(function (k) { return drafts[k].length; });
-    return busy.concat(l.filter(function (x) { return busy.indexOf(x) < 0; }));
+    return l;
   }
   function renderSiteList() {
     var box = $('shoot-site-list'); box.innerHTML = '';
     var l = allSiteNames();
     if (!l.length) box.appendChild(el('div', 'empty', 'まだ現場がありません。上に現場名を入れて「＋ 新しい現場」を押してください。'));
     l.forEach(function (site) {
-      var mine = (recs || []).filter(function (r) { return r.site === site; }), dr = drafts[site] || [];
+      var mine = (recs || []).filter(function (r) { return r.site === site; });
       var row = el('button', 'srow'); row.type = 'button';
       var last = mine.slice().sort(function (a, b) { return b.shot.localeCompare(a.shot); })[0];
-      var t = last ? last.thumb : (dr.length ? dr[dr.length - 1].thumb : '');
+      var t = last ? last.thumb : '';
       if (t) { var img = el('img', 'sthumb'); img.alt = ''; img.src = 'data:image/jpeg;base64,' + t; row.appendChild(img); } else row.appendChild(el('span', 'sicon', '📷'));
       var body = el('div', 'sbody');
       body.appendChild(el('b', '', site));
       body.appendChild(mine.length ? siteInfo(mine) : el('span', 'sinfo', '保存した写真はまだありません'));
       if (noteOf(site)) body.appendChild(el('div', 'snote', noteOf(site)));
-      if (dr.length) body.appendChild(el('div', 'sdraft', '撮影中 ' + dr.length + '枚（まだ保存していません）'));
       row.appendChild(body);
       row.appendChild(el('span', 'arrow', '›'));
       row.onclick = function () { openShootSite(site); };
@@ -158,18 +153,17 @@
   function openShootSite(site) {
     curSite = site; try { sessionStorage.setItem('cur_site', site); } catch (e) {}
     rememberSite(site);
-    setPhotos(drafts[site] || []);
     $('s-name').textContent = site;
     $('site-note').value = noteOf(site);
     showShoot(); render();
-    var l = $('list'); l.scrollTop = 0;
+    var l = $('list'); l.scrollTop = l.scrollHeight;
   }
   function showShoot() {
     var on = !!curSite;
-    $('shoot-sites').hidden = on; $('shoot-site').hidden = !on; $('shoot-foot').hidden = !on;
+    $('shoot-sites').hidden = on; $('shoot-site').hidden = !on;
     if (!on) return renderSiteList();
     var n = (recs || []).filter(function (r) { return r.site === curSite; }).length;
-    $('s-see').textContent = n ? 'この現場の写真（' + n + '枚）' : '保存した写真なし';
+    $('s-see').textContent = n ? '送る・PDF（' + n + '枚）' : '写真はまだありません';
     $('s-see').disabled = !n;
   }
   $('s-back').onclick = function () {
@@ -188,7 +182,6 @@
   $('new-site').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); startNew(); } });
 
   // ---------- 撮った写真の一覧（何枚でも。1枚ごとにコメント） ----------
-  // photos：[{ key, data: base64(JPEG), thumb: base64(小さいJPEG), shot: 'YYYY-MM-DD HH:MM', comment }]。携帯の中（draft）にも残す
   function pad(n) { return ('0' + n).slice(-2); }
   function fmt(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function now() { return fmt(new Date()); }
@@ -243,96 +236,89 @@
   }
   // 大きい写真（base64）から一覧用の小さい写真を作る（版11までの下書き・送れていない写真用）
   function thumbOf(b64) { return loadImage('data:image/jpeg;base64,' + b64).then(function (img) { return shrink(img, THUMB_PX, 0.7); }, function () { return ''; }); }
-  // 1枚を縮めて一覧に足す
-  function addFile(file, fromCamera, into) {
+  // ---------- 撮ったらすぐ携帯に保存（版17：「アプリに保存」ボタンはなし） ----------
+  // 保存した写真：{ id, site, employee, shot, created, comment, thumb, size, sentAt }（大きい写真は photos に別に入れる）
+  var recs = [];
+  function loadRecords() { return idb.allRecords().then(function (l) { recs = l; updateBadge(); if (!$('v-shoot').hidden) showShoot(); }); }
+  // 1枚を縮めて、その現場の写真としてすぐ保存する
+  function addFile(file, fromCamera, site) {
     var shotP = file.arrayBuffer ? file.arrayBuffer().then(exifDate, function () { return null; }) : Promise.resolve(null);
     return Promise.all([loadImage(file), shotP]).then(function (r) {
       var img = r[0];
       var shot = r[1] || (fromCamera ? now() : (file.lastModified ? fmt(new Date(file.lastModified)) : now()));
-      into.push({ key: newKey(), data: shrink(img, MAX_PX, QUALITY), thumb: shrink(img, THUMB_PX, 0.7), shot: shot, comment: '' });
+      var data = shrink(img, MAX_PX, QUALITY);
+      var rec = { id: newKey(), site: site, employee: store.get('employee'), shot: shot, created: now(), comment: '', thumb: shrink(img, THUMB_PX, 0.7), size: Math.round(data.length * 0.75), sentAt: '' };
+      return idb.addAll([{ data: data, rec: rec }]);
     });
   }
   function addFiles(files, fromCamera) {
     files = Array.prototype.slice.call(files || []);
-    if (!files.length) return;
-    show(files.length > 1 ? files.length + '枚の写真を準備しています…' : '写真を準備しています…', 'info');
-    var into = photos; // 選んだときの現場に足す（途中で現場を変えても混ざらない）
-    files.reduce(function (p, f) { return p.then(function () { return addFile(f, fromCamera, into).catch(function () {}); }); }, Promise.resolve())
-      .then(function () { saveDraft(); render(); hideMsg(); var l = $('list'); l.scrollTop = l.scrollHeight; });
+    if (!files.length || !curSite) return;
+    if (!store.get('employee')) { openSettings(); show('先に撮影者（社員名）を登録してください。', 'err'); return; }
+    var site = curSite, ok = 0; // 選んだときの現場に保存する（途中で現場を変えても混ざらない）
+    rememberSite(site);
+    show(files.length > 1 ? files.length + '枚の写真を保存しています…' : '写真を保存しています…', 'info');
+    files.reduce(function (p, f) { return p.then(function () { return addFile(f, fromCamera, site).then(function () { ok++; }, function () {}); }); }, Promise.resolve())
+      .then(function () {
+        askPersist();
+        return loadRecords();
+      }).then(function () {
+        if (curSite === site) { render(); var l = $('list'); l.scrollTop = l.scrollHeight; }
+        if (ok === files.length) show('「' + site + '」に ' + ok + '枚 保存しました。コメントはいつでも書けます。', 'good');
+        else show(ok + '枚だけ保存できました。携帯の空き容量を確かめてください。', 'err');
+      });
   }
-  function saveDraft() {
-    var o = {}; Object.keys(drafts).forEach(function (k) { if (drafts[k].length) o[k] = drafts[k]; });
-    idb.setDrafts(o).catch(function () {});
-  }
-  var draftTimer = null;
-  function saveDraftLater() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 400); }
 
+  // この現場の写真（古い順。新しい写真がいちばん下＝撮るボタンの近く）。コメントは書くとすぐ保存
+  var cTimers = {};
+  function saveComment(r, v) {
+    v = String(v || '').slice(0, 2000);
+    if (v === (r.comment || '')) return;
+    r.comment = v; idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
+  }
   function render() {
     var list = $('list');
     Array.prototype.slice.call(list.querySelectorAll('.card')).forEach(function (c) { c.remove(); });
-    $('empty').hidden = photos.length > 0;
-    photos.forEach(function (p, i) {
-      var card = document.createElement('div'); card.className = 'card'; card.dataset.key = p.key;
-      card.innerHTML = '<img alt=""><div class="body"><div class="meta"><b>' + (i + 1) + '枚目</b>　撮影日時：' + p.shot + '</div>' +
+    var mine = (recs || []).filter(function (r) { return r.site === curSite; }).sort(function (a, b) { return (a.shot + a.id).localeCompare(b.shot + b.id); });
+    $('empty').hidden = mine.length > 0;
+    mine.forEach(function (r, i) {
+      var card = document.createElement('div'); card.className = 'card'; card.dataset.key = r.id;
+      card.innerHTML = '<img alt=""><div class="body"><div class="meta"><b>' + (i + 1) + '枚目</b>　撮影日時：' + r.shot + '<span class="csent"></span></div>' +
         '<div class="cm"><textarea placeholder="この写真のコメント（欄を押して、キーボードの 🎤 で話せます）"></textarea></div></div>' +
-        '<button class="del" type="button" aria-label="この写真を外す">×</button>';
-      card.querySelector('img').src = 'data:image/jpeg;base64,' + (p.thumb || p.data);
-      var ta = card.querySelector('textarea'); ta.value = p.comment || '';
-      ['input', 'change', 'compositionend', 'blur'].forEach(function (ev) { ta.addEventListener(ev, function () { p.comment = ta.value; saveDraftLater(); }); });
+        '<button class="del" type="button" aria-label="この写真を消す">×</button>';
+      card.querySelector('img').src = 'data:image/jpeg;base64,' + r.thumb;
+      if (r.sentAt) card.querySelector('.csent').textContent = '　✓ 送信済';
+      var ta = card.querySelector('textarea'); ta.value = r.comment || '';
+      ta.addEventListener('input', function () { clearTimeout(cTimers[r.id]); cTimers[r.id] = setTimeout(function () { saveComment(r, ta.value); }, 500); });
+      ['change', 'compositionend', 'blur'].forEach(function (ev) { ta.addEventListener(ev, function () { clearTimeout(cTimers[r.id]); saveComment(r, ta.value); }); });
       card.querySelector('.del').onclick = function () {
-        if ((p.comment || '').trim() && !confirm(i + 1 + '枚目の写真とコメントを外しますか？')) return;
-        setPhotos(photos.filter(function (x) { return x.key !== p.key; })); saveDraft(); render();
+        if (!confirm((i + 1) + '枚目の写真' + (r.sentAt ? '' : '（まだ送っていません）') + 'を携帯から消しますか？元に戻せません。')) return;
+        idb.removeAll([r.id]).then(loadRecords).then(render);
       };
       list.appendChild(card);
     });
-    var n = photos.length, btn = $('save');
-    btn.disabled = !n || saving;
-    if (!saving) btn.textContent = n ? n + '枚をアプリに保存' : '写真を撮ってください';
   }
   $('camera').onchange = function () { addFiles(this.files, true); this.value = ''; };
   $('album').onchange = function () { addFiles(this.files, false); this.value = ''; };
-  // カメラから戻ったときに画面が読み直されても、撮った写真とコメントは残す
-  // 撮っている途中の写真を読み込む（版15までの1つだけの下書きは、最後に使った現場名の下書きにする）
-  Promise.all([idb.getDrafts().catch(function () { return null; }), idb.getOldDraft().catch(function () { return null; })]).then(function (r) {
-    var d = r[0] && typeof r[0] === 'object' ? r[0] : {};
-    Object.keys(d).forEach(function (k) { if (Array.isArray(d[k]) && d[k].length) drafts[k] = d[k]; });
-    if (Array.isArray(r[1]) && r[1].length) {
-      var s0 = (store.get('site') || '').trim() || '現場名なし';
-      drafts[s0] = (drafts[s0] || []).concat(r[1]); saveDraft();
-    }
-    if (curSite) openShootSite(curSite); else showShoot();
-  });
 
-  // ---------- アプリに保存（送らない） ----------
-  // 保存した写真：{ id, site, employee, shot, created, comment, thumb, size, sentAt }（大きい写真は photos に別に入れる）
-  var recs = [];
-  function loadRecords() { return idb.allRecords().then(function (l) { recs = l; updateBadge(); if (!$('v-shoot').hidden) showShoot(); }); }
-  var saving = false;
-  $('save').onclick = function () {
-    var name = store.get('employee'), site = curSite;
-    if (!name) { openSettings(); show('先に撮影者（社員名）を登録してください。', 'err'); return; }
-    if (!site) return;
-    if (!photos.length) { show('写真を撮ってください。', 'err'); return; }
-    rememberSite(site);
-    setNote(site, $('site-note').value); // 現場のコメントも、この現場のものとして残す
-    saving = true; render();
-    var list = photos.slice(), created = now();
-    Promise.all(list.map(function (p) { return p.thumb ? p.thumb : thumbOf(p.data); })).then(function (thumbs) {
-      var items = list.map(function (p, i) {
-        return { data: p.data, rec: { id: p.key, site: site, employee: name, shot: p.shot, created: created, comment: (p.comment || '').trim().slice(0, 2000), thumb: thumbs[i], size: Math.round(p.data.length * 0.75), sentAt: '' } };
+  // 版16までの「撮っている途中の写真」（保存ボタンを押す前のもの）は、起動時にそのまま保存する
+  function migrateDrafts() {
+    return Promise.all([idb.getDrafts().catch(function () { return null; }), idb.getOldDraft().catch(function () { return null; })]).then(function (r) {
+      var d = r[0] && typeof r[0] === 'object' ? r[0] : {}, items = [];
+      if (Array.isArray(r[1]) && r[1].length) { var s0 = (store.get('site') || '').trim() || '現場名なし'; d[s0] = (d[s0] || []).concat(r[1]); }
+      Object.keys(d).forEach(function (site) {
+        (Array.isArray(d[site]) ? d[site] : []).forEach(function (p) {
+          if (!p || !p.data) return;
+          items.push({ data: p.data, rec: { id: p.key || newKey(), site: site, employee: store.get('employee'), shot: p.shot || now(), created: now(), comment: (p.comment || '').trim().slice(0, 2000), thumb: p.thumb || '', size: Math.round(p.data.length * 0.75), sentAt: '' } });
+        });
       });
-      return idb.addAll(items);
-    }).then(function () {
-      var keys = list.map(function (p) { return p.key; });
-      drafts[site] = (drafts[site] || []).filter(function (p) { return keys.indexOf(p.key) < 0; });
-      if (curSite === site) photos = drafts[site];
-      saving = false; saveDraft(); render(); askPersist();
-      return loadRecords().then(function () { show('「' + site + '」の写真 ' + list.length + ' 枚をアプリに保存しました。送るときは「過去の写真」で選んで送ります。', 'good'); });
-    }).catch(function () {
-      saving = false; render();
-      show('携帯に保存できませんでした。携帯の空き容量を確かめてください（写真とコメントは画面に残っています）。', 'err');
-    });
-  };
+      if (!items.length) return;
+      return Promise.all(items.map(function (x) { return x.rec.thumb ? x.rec.thumb : thumbOf(x.data); })).then(function (th) {
+        items.forEach(function (x, i) { x.rec.thumb = th[i]; });
+        return idb.addAll(items);
+      }).then(function () { return idb.setDrafts({}); });
+    }).catch(function () {});
+  }
 
   // 版11までの「まだ送れていない写真」を、保存した写真（まだ送っていない）に移す
   function migrateOutbox() {
@@ -415,7 +401,17 @@
         row.appendChild(body);
         row.appendChild(el('span', 'arrow', '›'));
         row.onclick = function () { openSite = site; renderPast(); $('past-list').scrollTop = 0; };
-        box.appendChild(row);
+        var wrap = el('div', 'sitebox'); wrap.appendChild(row);
+        var un = all[site].filter(function (r) { return !r.sentAt; }).length;
+        var acts = el('div', 'sacts');
+        var sb = el('button', 'ssend' + (un ? '' : ' done'), un ? '☁ ドライブへ送る（未送信 ' + un + '枚）' : '✓ 全部送信済');
+        sb.type = 'button'; sb.disabled = sendingNow;
+        sb.onclick = function () { sendSite(site); };
+        var hb = el('button', 'ssend', '📤 ほかの人に渡す（' + all[site].length + '枚）');
+        hb.type = 'button'; hb.disabled = sendingNow;
+        hb.onclick = function () { shareList(bySite(site)); };
+        acts.appendChild(sb); acts.appendChild(hb); wrap.appendChild(acts);
+        box.appendChild(wrap);
       });
     } else {
       // ---- 開いた現場の写真 ----
@@ -461,13 +457,20 @@
   function selIds() { return recs.filter(function (r) { return sel[r.id]; }).map(function (r) { return r.id; }); }
   function showSelBar() {
     var n = selIds().length;
-    $('sel-count').textContent = n ? n + '枚を選んでいます' : '送る写真は、右上の ○ を押して選びます';
+    $('sel-count').textContent = n ? n + '枚を選んでいます' : '現場ごとに、下の「☁ 送る」で全部送れます';
     $('sel-clear').hidden = !n; $('usage').hidden = !!n;
     $('sel-send').disabled = !n || sendingNow;
-    $('sel-share').disabled = !n || sendingNow;
-    $('sel-pdf').disabled = !n || sendingNow;
+    $('sel-share').disabled = !(n || openSite) || sendingNow;
+    $('sel-share').textContent = n || !openSite ? '📤 ほかの人に渡す' : '📤 全部を渡す';
+    document.querySelector('#v-past footer').hidden = !openSite && !n;
+    $('sel-pdf').disabled = !(n || openSite) || sendingNow;
     $('sel-del').disabled = !n || sendingNow;
-    if (!sendingNow) $('sel-send').textContent = n ? n + '枚をドライブへ送る' : 'ドライブへ送る';
+    if (!n && openSite && !sendingNow) {
+      var un = bySite(openSite).filter(function (r) { return !r.sentAt; }).length;
+      $('sel-send').disabled = false;
+      $('sel-send').textContent = un ? 'この現場の全部（未送信 ' + un + '枚）をドライブへ送る' : '✓ この現場は全部送信済（押すと送り直し）';
+      $('sel-count').textContent = '写真を選ぶと、その写真だけ送れます';
+    } else if (!sendingNow) $('sel-send').textContent = n ? n + '枚をドライブへ送る' : '現場を選ぶと送れます';
   }
   var qTimer = null;
   $('q').addEventListener('input', function () { clearTimeout(qTimer); qTimer = setTimeout(renderPast, 200); });
@@ -641,19 +644,39 @@
 
   // ---------- 選んだ写真をドライブへ送る ----------
   var sendingNow = false;
+  function bySite(site) { return recs.filter(function (r) { return r.site === site; }).sort(function (a, b) { return (a.shot + a.id).localeCompare(b.shot + b.id); }); }
+  // 送るボタン：写真を選んでいればその写真だけ。現場を開いて何も選んでいなければ、その現場の未送信の写真を全部（版17）
   $('sel-send').onclick = function () {
     var list = recs.filter(function (r) { return sel[r.id]; }).sort(function (a, b) { return (a.shot + a.id).localeCompare(b.shot + b.id); });
-    if (!list.length) return;
+    if (list.length) {
+      var already = list.filter(function (r) { return r.sentAt; }).length;
+      if (already && !confirm('選んだ中の ' + already + ' 枚は、もう送信済みです。もう一度送りますか？\n（事務所で取り込み済みの写真は、二重には入りません）')) return;
+      return sendList(list);
+    }
+    if (openSite) sendSite(openSite);
+  };
+  // 現場の写真を全部送る（まだ送っていない写真だけ。全部送信済みなら、送り直すか聞く）
+  function sendSite(site) {
+    var all = bySite(site), list = all.filter(function (r) { return !r.sentAt; });
+    if (!all.length) return;
+    if (!list.length) {
+      if (!confirm('「' + site + '」の写真 ' + all.length + '枚は、全部送信済みです。全部もう一度送りますか？\n（事務所で取り込み済みの写真は、二重には入りません）')) return;
+      list = all;
+    } else if (!confirm('「' + site + '」のまだ送っていない写真 ' + list.length + '枚を、Google ドライブへ送りますか？')) return;
+    sendList(list);
+  }
+  function sendList(list) {
+    if (sendingNow || !list.length) return;
     if (!store.get('employee')) { openSettings(); show('先に撮影者（社員名）を登録してください。', 'err'); return; }
-    var already = list.filter(function (r) { return r.sentAt; }).length;
-    if (already && !confirm('選んだ中の ' + already + ' 枚は、もう送信済みです。もう一度送りますか？\n（事務所で取り込み済みの写真は、二重には入りません）')) return;
     if (navigator.onLine === false) { show('電波がないため送れません。電波のある所で、もう一度「ドライブへ送る」を押してください（写真は携帯に残っています）。', 'err'); return; }
     var btn = $('sel-send'), total = list.length, done = [];
+    show('ドライブへ送っています…（' + total + '枚）', 'info');
     sendingNow = true; showSelBar();
     function next(i) {
       if (i >= list.length) return Promise.resolve();
       var r = list[i];
       btn.textContent = '送っています…（' + (i + 1) + ' / ' + total + '枚）';
+      $('msg').textContent = 'ドライブへ送っています…（' + (i + 1) + ' / ' + total + '枚）';
       return idb.getPhoto(r.id).then(function (data) {
         if (!data) throw new Error('「' + r.site + '」' + r.shot + ' の写真が携帯の中に見つかりませんでした。');
         return sendOne({ id: r.id, site: r.site, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment, photo: data });
@@ -666,7 +689,8 @@
       sendingNow = false;
       done.forEach(function (r) { delete sel[r.id]; });
       updateBadge(); renderPast();
-      if (err) show((done.length ? done.length + '枚は送りました。' : '') + err.message + '（送れなかった写真は、選んだまま携帯に残っています）', 'err');
+      if (err) show((done.length ? done.length + '枚は送りました。' : '') + err.message + '（送れなかった写真は、携帯に残っています）', 'err');
+      else hideMsg();
       if (!done.length) return;
       // 送った写真を携帯から消すか聞く。消さない写真は「✓ 送信済」と表示して残す
       setTimeout(function () {
@@ -677,7 +701,7 @@
         }
       }, 50);
     });
-  };
+  }
 
   // ---------- ほかの人に渡す（LINE・AirDrop） ----------
   // 選んだ写真とコメントを1つのファイル（中身は JSON の文字。Android の共有で渡せるように .txt）にまとめる。
@@ -689,8 +713,13 @@
     var d = new Date();
     return '現場写真_' + (ss.length === 1 ? safeName(ss[0]).slice(0, 20) : '複数の現場') + '_' + list.length + '枚_' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.txt';
   }
+  // ほかの人に渡すボタン：写真を選んでいればその写真だけ。現場を開いて何も選んでいなければ、その現場の写真を全部（版17）
   $('sel-share').onclick = function () {
     var list = recs.filter(function (r) { return sel[r.id]; }).sort(function (a, b) { return (a.shot + a.id).localeCompare(b.shot + b.id); });
+    if (!list.length && openSite) list = bySite(openSite);
+    shareList(list);
+  };
+  function shareList(list) {
     if (!list.length) return;
     show('渡すファイルを作っています…', 'info');
     Promise.all(list.map(function (r) { return idb.getPhoto(r.id); })).then(function (datas) {
@@ -708,7 +737,7 @@
       var dl = $('share-dl'); dl.hidden = !!canShare; dl.href = shareUrl; dl.download = shareFile.name;
       hideMsg(); $('share').hidden = false;
     }, function () { show('ファイルを作れませんでした。', 'err'); });
-  };
+  }
   $('share-go').onclick = function () {
     if (!shareFile) return;
     navigator.share({ files: [shareFile], title: shareFile.name.replace(/\.txt$/, '') }).then(function () {
@@ -812,6 +841,7 @@
   }
   $('sel-pdf').onclick = function () {
     var list = recs.filter(function (r) { return sel[r.id]; }).sort(function (a, b) { return (a.site + a.shot + a.id).localeCompare(b.site + b.shot + b.id); });
+    if (!list.length && openSite) list = bySite(openSite); // 何も選んでいなければ、開いている現場の全部
     if (!list.length) return;
     show('報告書PDFを作っています…', 'info');
     $('sel-pdf').disabled = true;
@@ -903,7 +933,9 @@
       .catch(function (e) { show(e && e.message && /現場写真アプリ/.test(e.message) ? e.message : '読み込めませんでした。携帯の空き容量か、ファイルが壊れていないかを確かめてください。', 'err'); });
   };
 
-  migrateOutbox().then(loadRecords).catch(function () {});
+  migrateOutbox().then(migrateDrafts).then(loadRecords).catch(function () {}).then(function () {
+    if (curSite) openShootSite(curSite); else showShoot(); // 最初は現場リスト（カメラから戻って読み直したときは、その現場の続き）
+  });
 
   // ---------- ホーム画面に追加 ----------
   var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
