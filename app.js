@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版22）
+/* 現場写真：画面の動き（版23）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -84,6 +84,7 @@
   function showWho() { $('who').textContent = store.get('employee') || '（未登録）'; }
   function openSettings() {
     $('employee').value = store.get('employee');
+    $('relay-url').value = store.get('relay_url'); $('relay-key').value = store.get('relay_key'); relayState();
     $('settings-close').hidden = !store.get('employee');
     $('install').hidden = true;
     $('settings').hidden = false;
@@ -94,6 +95,9 @@
     var name = $('employee').value.trim();
     if (!name) { show('撮影者（社員名）を入れてください。', 'err'); return; }
     store.set('employee', name); showWho(); $('settings').hidden = true;
+    var ru = $('relay-url').value.trim(), rk = $('relay-key').value.trim();
+    if (ru !== store.get('relay_url') || rk !== store.get('relay_key')) { store.set('relay_url', ru); store.set('relay_key', rk); }
+    setTimeout(function () { relayPull(true); }, 300);
     show(name + ' さんで登録しました。', 'good');
     if (ios || android) showInstall();
   };
@@ -390,29 +394,33 @@
     if (!openSite) {
       // ---- 現場の一覧 ----
       if (!sitesHit.length) box.appendChild(el('div', 'empty', recs.length ? '見つかりませんでした。探す言葉を変えてください。' : 'まだ保存した写真はありません。「撮る」で現場を選んで写真を撮ってください。'));
+      // 版23：現場の行は「○で選ぶ」＋「押すと開く」。送る・PDF・渡す・消すは下のボタン1か所で、選んだ現場の写真全部に
       sitesHit.forEach(function (site) {
+        var mine = all[site], on = mine.every(function (r) { return sel[r.id]; });
+        var wrap = el('div', 'sitebox' + (on ? ' sel' : ''));
         var row = el('button', 'srow'); row.type = 'button';
         var img = el('img', 'sthumb'); img.alt = ''; img.loading = 'lazy';
         var t = hit[site][0].thumb; if (t) img.src = 'data:image/jpeg;base64,' + t;
         row.appendChild(img);
         var body = el('div', 'sbody');
         body.appendChild(el('b', '', site));
-        body.appendChild(siteInfo(all[site]));
+        body.appendChild(siteInfo(mine));
         if (nt[site]) body.appendChild(el('div', 'snote', nt[site]));
-        if (narrowed && hit[site].length < all[site].length) body.appendChild(el('div', 'shit', '合う写真 ' + hit[site].length + '枚'));
+        if (narrowed && hit[site].length < mine.length) body.appendChild(el('div', 'shit', '合う写真 ' + hit[site].length + '枚'));
+        // 横の空いたところに、その現場のほかの写真を並べる（入るだけ）
+        var strip = el('div', 'sstrip');
+        hit[site].slice(1, 13).forEach(function (r) {
+          if (!r.thumb) return;
+          var s2 = el('img'); s2.alt = ''; s2.loading = 'lazy'; s2.src = 'data:image/jpeg;base64,' + r.thumb; strip.appendChild(s2);
+        });
+        if (strip.childNodes.length) body.appendChild(strip);
         row.appendChild(body);
         row.appendChild(el('span', 'arrow', '›'));
         row.onclick = function () { openSite = site; renderPast(); $('past-list').scrollTop = 0; };
-        var wrap = el('div', 'sitebox'); wrap.appendChild(row);
-        var un = all[site].filter(function (r) { return !r.sentAt; }).length;
-        var acts = el('div', 'sacts');
-        var sb = el('button', 'ssend' + (un ? '' : ' done'), un ? '☁ ドライブへ送る（未送信 ' + un + '枚）' : '✓ 全部送信済');
-        sb.type = 'button'; sb.disabled = sendingNow;
-        sb.onclick = function () { sendSite(site); };
-        var hb = el('button', 'ssend', '📤 ほかの人に渡す（' + all[site].length + '枚）');
-        hb.type = 'button'; hb.disabled = sendingNow;
-        hb.onclick = function () { shareList(bySite(site)); };
-        acts.appendChild(sb); acts.appendChild(hb); wrap.appendChild(acts);
+        wrap.appendChild(row);
+        var chk = el('button', 'schk', on ? '✓' : ''); chk.type = 'button'; chk.setAttribute('aria-label', 'この現場を選ぶ');
+        chk.onclick = function (e) { e.stopPropagation(); mine.forEach(function (r) { if (on) delete sel[r.id]; else sel[r.id] = 1; }); renderPast(); };
+        wrap.appendChild(chk);
         box.appendChild(wrap);
       });
     } else {
@@ -481,7 +489,8 @@
   function selIds() { return recs.filter(function (r) { return sel[r.id]; }).map(function (r) { return r.id; }); }
   function showSelBar() {
     var n = selIds().length;
-    $('sel-count').textContent = n ? n + '枚を選んでいます' : '現場ごとに、下の「☁ 送る」で全部送れます';
+    var nSites = 0; if (n && !openSite) { var ss = {}; recs.forEach(function (r) { if (sel[r.id]) ss[r.site] = 1; }); nSites = Object.keys(ss).length; }
+    $('sel-count').textContent = n ? (nSites ? nSites + '現場（' + n + '枚）を選んでいます' : n + '枚を選んでいます') : '○で現場を選んでください';
     $('sel-clear').hidden = !n; $('usage').hidden = !!n;
     $('sel-send').disabled = !n || sendingNow;
     $('sel-share').disabled = !(n || openSite) || sendingNow;
@@ -673,6 +682,13 @@
   // 送るボタン：写真を選んでいればその写真だけ。現場を開いて何も選んでいなければ、その現場の未送信の写真を全部（版17）
   $('sel-send').onclick = function () {
     var list = recs.filter(function (r) { return sel[r.id]; }).sort(function (a, b) { return (a.shot + a.id).localeCompare(b.shot + b.id); });
+    if (list.length && !openSite) {
+      // 現場で選んだとき：まだ送っていない写真だけ。全部送信済みなら、送り直すか聞く
+      var un = list.filter(function (r) { return !r.sentAt; });
+      if (un.length) { if (!confirm('選んだ現場の、まだ送っていない写真 ' + un.length + '枚を、Google ドライブへ送りますか？')) return; return sendList(un); }
+      if (!confirm('選んだ現場の写真 ' + list.length + '枚は、全部送信済みです。全部もう一度送りますか？')) return;
+      return sendList(list);
+    }
     if (list.length) {
       var already = list.filter(function (r) { return r.sentAt; }).length;
       if (already && !confirm('選んだ中の ' + already + ' 枚は、もう送信済みです。もう一度送りますか？\n（事務所で取り込み済みの写真は、二重には入りません）')) return;
@@ -732,6 +748,7 @@
   // 選んだ写真とコメントを1つのファイル（中身は JSON の文字。Android の共有で渡せるように .txt）にまとめる。
   // iPhone の共有画面は「押したその場」でしか開けないので、先にファイルを作り、もう一度押してもらう
   var SHARE_MARK = 'genba-photo-share';
+  var shareItems = [], shareNotes = {};
   var shareFile = null, shareUrl = null;
   function shareName(list) {
     var ss = []; list.forEach(function (r) { if (ss.indexOf(r.site) < 0) ss.push(r.site); });
@@ -752,6 +769,7 @@
         .filter(function (x) { return x.photo; });
       var nts = {}; items.forEach(function (x) { if (noteOf(x.site)) nts[x.site] = noteOf(x.site); }); // 現場のコメント
       var body = JSON.stringify({ app: SHARE_MARK, v: 1, from: store.get('employee'), made: now(), notes: nts, items: items });
+      shareItems = items; shareNotes = nts; showRelayNames();
       shareFile = new File([body], shareName(list), { type: 'text/plain' });
       // iPhone・iPad は .txt だと AirDrop で「Pages」などに開かれてしまう。アプリの決まっていない形（.genba）にすると、
       // 受け取った側の「ファイル」アプリの「ダウンロード」に入り、「📥 受け取る」で選べる（版20）。Android は共有できる形が決まっているので .txt のまま
@@ -781,6 +799,140 @@
     });
   };
   $('share-close').onclick = function () { $('share').hidden = true; };
+
+  // ---------- 受け渡し係（版23）：相手を選んで渡す・開くと自動で受け取る ----------
+  // 会社の Google アカウントに置いた Apps Script（relay/Code.gs）に写真を預け、相手の現場フォトが開いたときに取りに行く。
+  // 各自の Google アカウントやログインは要らない。合言葉（relay_key）で社外の人が使えないようにする
+  function devId() { var d = store.get('dev_id'); if (!d) { d = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); store.set('dev_id', d); } return d; }
+  function relayOn() { return !!(store.get('relay_url') && store.get('relay_key')); }
+  function relay(action, body, url, key) {
+    body = body || {}; body.action = action; body.key = key || store.get('relay_key');
+    return fetch(url || store.get('relay_url'), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { if (!r.ok) throw new Error('受け渡し係につながりませんでした（' + r.status + '）。'); return r.json(); }, function () { throw new Error('電波がないか、受け渡し係のアドレスが違います。'); })
+      .then(function (j) {
+        if (j && j.ok) return j;
+        var e = j && j.err;
+        throw new Error(e === 'key' ? '合言葉が違います。設定を確かめてください。' : e === 'nokey' ? '受け渡し係の合言葉がまだ設定されていません（管理者へ）。' : '受け渡し係でうまくいきませんでした（' + e + '）。');
+      });
+  }
+  function relayState(msg) {
+    $('relay-state').textContent = msg || (relayOn() ? '設定済み：開くと自動で受け取ります。' : 'まだ設定していません。');
+  }
+  $('relay-test').onclick = function () {
+    var u = $('relay-url').value.trim(), k = $('relay-key').value.trim(), me = $('employee').value.trim() || store.get('employee');
+    if (!u || !k) return relayState('アドレスと合言葉を入れてください。');
+    if (!me) return relayState('先に撮影者（社員名）を入れてください。');
+    relayState('確かめています…');
+    relay('hello', { me: me }, u, k).then(function (j) { relayState('つながりました。渡せる相手：' + j.members.join('、')); }, function (e) { relayState(e.message); });
+  };
+  // 設定用リンク：アプリのアドレスの後ろに受け渡し係のアドレスと合言葉を付ける。開くと自動で設定される
+  $('relay-link').onclick = function () {
+    var u = $('relay-url').value.trim() || store.get('relay_url'), k = $('relay-key').value.trim() || store.get('relay_key');
+    if (!u || !k) return relayState('アドレスと合言葉を入れてから作ってください。');
+    var link = location.origin + location.pathname + '#relay=' + encodeURIComponent(u) + '&rkey=' + encodeURIComponent(k);
+    function done() { relayState('設定用リンクをコピーしました。LINE などで社内の人に送ってください（社外には送らないでください）。'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function () { prompt('このリンクをコピーしてください', link); });
+    else prompt('このリンクをコピーしてください', link);
+  };
+  // 設定用リンクをそのまま「受け渡し係のアドレス」欄に貼っても設定できる（ホーム画面のアプリは Safari と設定が別なので）
+  $('relay-url').addEventListener('input', function () {
+    var m = /[#&]relay=([^&]+)&rkey=([^&\s]+)/.exec(this.value);
+    if (!m) return;
+    this.value = decodeURIComponent(m[1]); $('relay-key').value = decodeURIComponent(m[2]);
+    relayState('設定用リンクから読み取りました。「登録する」を押してください。');
+  });
+  (function takeRelayFromLink() {
+    var m = /[#&]relay=([^&]+)&rkey=([^&]+)/.exec(location.hash || '');
+    if (!m) return;
+    store.set('relay_url', decodeURIComponent(m[1])); store.set('relay_key', decodeURIComponent(m[2]));
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+    setTimeout(function () { show('受け渡しの設定ができました。これから、あなたあての写真は開くと自動で届きます。', 'good'); }, 600);
+  })();
+
+  // 渡す画面：相手の名前のボタン（自分の別の端末・全員も選べる）
+  var relayMembers = [];
+  try { relayMembers = JSON.parse(store.get('relay_members') || '[]'); } catch (e) {}
+  function showRelayNames() {
+    var on = relayOn() && !!store.get('employee');
+    $('relay-to').hidden = !on; $('share-filehelp').hidden = on;
+    if (!on) return;
+    var box = $('relay-names'), me = store.get('employee');
+    function draw() {
+      box.innerHTML = '';
+      relayMembers.filter(function (n) { return n !== me; }).forEach(function (n) { box.appendChild(nameBtn(n, n + ' さん', '')); });
+      box.appendChild(nameBtn(me, '自分の別の端末（iPad など）', 'me'));
+      box.appendChild(nameBtn('全員', '全員', 'all'));
+    }
+    draw();
+    relay('hello', { me: me }).then(function (j) { relayMembers = j.members || []; store.set('relay_members', JSON.stringify(relayMembers)); draw(); }, function () {});
+  }
+  function nameBtn(to, label, cls) {
+    var b = el('button', cls, label); b.type = 'button';
+    b.onclick = function () { relaySend(to, label); };
+    return b;
+  }
+  function relaySend(to, label) {
+    var items = shareItems.slice(), me = store.get('employee'), dev = devId(), i = 0;
+    if (!items.length) return;
+    $('share').hidden = true;
+    show(label + ' に渡しています…（0 / ' + items.length + '枚）', 'info');
+    function next() {
+      if (i >= items.length) return Promise.resolve();
+      var x = items[i];
+      $('msg').textContent = label + ' に渡しています…（' + (i + 1) + ' / ' + items.length + '枚）';
+      var item = { id: x.id, site: x.site, employee: x.employee, shot: x.shot, created: x.created, comment: x.comment, note: shareNotes[x.site] || '', photo: x.photo };
+      return relay('put', { item: item, to: to, from: me, dev: dev }).then(function () { i++; return next(); });
+    }
+    next().then(function () {
+      sel = {}; renderPast();
+      show(label + ' に ' + items.length + '枚 渡しました。相手が現場フォトを開くと、自動で入ります。', 'good');
+    }, function (e) {
+      show((i ? i + '枚は渡しました。' : '') + e.message + '（残りは、もう一度「渡す」を押してください）', 'err');
+    });
+  }
+
+  // 自動で受け取る：アプリを開いたとき・戻ってきたときに、自分あての写真を取りに行く
+  var pulling = false, lastPull = 0;
+  function relayPull(force) {
+    if (!relayOn() || !store.get('employee') || pulling || navigator.onLine === false) return;
+    if (!force && Date.now() - lastPull < 20000) return;
+    pulling = true; lastPull = Date.now();
+    var me = store.get('employee'), dev = devId(), got = 0, froms = [];
+    relay('hello', { me: me }).then(function (j) {
+      relayMembers = j.members || []; store.set('relay_members', JSON.stringify(relayMembers));
+      return relay('list', { me: me, dev: dev });
+    }).then(function (j) {
+      var list = j.items || [];
+      if (!list.length) return;
+      var have = {}; recs.forEach(function (r) { have[r.id] = 1; });
+      show(list.length + '枚 届いています。受け取っています…', 'info');
+      return list.reduce(function (p, m, k) {
+        return p.then(function () {
+          $('msg').textContent = '受け取っています…（' + (k + 1) + ' / ' + list.length + '枚）';
+          // もう入っている写真は取り出さずに「受け取った」にする
+          var step = have[m.id] ? Promise.resolve() : relay('get', { photoId: m.photoId }).then(function (g) {
+            var nt = {}; if (m.note) nt[m.site] = m.note;
+            m.photo = g.photo;
+            return takeIn([m], nt, m.from, '', have).then(function (r) { got += r.fresh; if (r.fresh && m.from && froms.indexOf(m.from) < 0) froms.push(m.from); });
+          });
+          return step.then(function () { return relay('done', { metaId: m.metaId, dev: dev }); }).catch(function () {});
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      pulling = false;
+      if (!got) { if ($('msg').className.indexOf('info') >= 0 && /受け取って/.test($('msg').textContent)) hideMsg(); return; }
+      return loadRecords().then(function () {
+        if (!$('v-past').hidden) renderPast();
+        if (curSite) $('site-note').value = noteOf(curSite);
+        show((froms.length ? froms.join('・') + ' さんから ' : '') + got + '枚 届きました。「過去の写真」で見られます。', 'good');
+      });
+    }, function (e) {
+      pulling = false;
+      if (force) show(e.message, 'err');
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') relayPull(false); });
+  setInterval(function () { if (document.visibilityState === 'visible') relayPull(false); }, 60000);
 
   // ---------- 報告書PDF（版15） ----------
   // 選んだ写真で、事務所の報告書と同じ形（A4縦・1ページに3枚）の PDF を携帯の中で作る。
@@ -1024,6 +1176,7 @@
 
   migrateOutbox().then(migrateDrafts).then(loadRecords).catch(function () {}).then(function () {
     if (curSite) openShootSite(curSite); else showShoot(); // 最初は現場リスト（カメラから戻って読み直したときは、その現場の続き）
+    relayPull(true); // 自分あての写真があれば、自動で受け取る（版23）
   });
 
   // ---------- ホーム画面に追加 ----------
