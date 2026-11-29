@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版18）
+/* 現場写真：画面の動き（版19）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -349,11 +349,11 @@
     }
     return t;
   }
-  // 写真が探す言葉に合うか。現場名・現場のコメント・写真のコメント・撮影者・撮影日時に、全部の言葉が入っていれば合う
+  // 写真が探す言葉に合うか。現場名に、全部の言葉が入っていれば合う（版19から現場名だけ）
   function matches(r, toks, nt) {
     if (filter === 'unsent' && r.sentAt) return false;
     if (!toks.length) return true;
-    var hay = norm(r.site + ' ' + (nt[r.site] || '') + ' ' + r.comment + ' ' + r.employee + ' ' + r.shot);
+    var hay = norm(r.site); // 現場名だけで探す（版19。コメントや日付では探さない）
     return toks.every(function (t) { return hay.indexOf(t) >= 0; });
   }
   function sizeText(n) { var mb = n / 1048576; return mb < 1 ? Math.max(1, Math.round(n / 1024)) + 'KB' : (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + 'MB'; }
@@ -387,7 +387,7 @@
 
     if (!openSite) {
       // ---- 現場の一覧 ----
-      if (!sitesHit.length) box.appendChild(el('div', 'empty', recs.length ? '見つかりませんでした。探す言葉を変えてください。' : 'まだ保存した写真はありません。「撮る」で写真を撮って「アプリに保存」してください。'));
+      if (!sitesHit.length) box.appendChild(el('div', 'empty', recs.length ? '見つかりませんでした。探す言葉を変えてください。' : 'まだ保存した写真はありません。「撮る」で現場を選んで写真を撮ってください。'));
       sitesHit.forEach(function (site) {
         var row = el('button', 'srow'); row.type = 'button';
         var img = el('img', 'sthumb'); img.alt = ''; img.loading = 'lazy';
