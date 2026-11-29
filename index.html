@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v17.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v17.png">
+<link rel="icon" href="icons/icon-192-v18.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v18.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
@@ -169,13 +169,41 @@
   .sheet h2 { font-size: 1rem; margin: 0 0 8px; }
   .sheet label { display: block; font-weight: 700; font-size: .9rem; margin: 10px 0 4px; }
   .sheet ol { margin: 6px 0 0; padding-left: 1.4em; font-size: .9rem; }
+  /* ---------- iPad・広い画面（版18）：幅いっぱいに使い、並べる数を増やす ---------- */
+  @media (min-width: 768px) {
+    .app { max-width: none; }
+    main { padding: 14px 24px 0; gap: 12px; }
+    footer { padding: 10px 24px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+    .tabs button { font-size: 1.05rem; padding: 12px 4px; }
+    /* 現場の一覧・撮った写真：2列 */
+    #shoot-site-list, #past-list, #list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; }
+    #past-list > .group, #past-list > .empty, #shoot-site-list > .empty, #list > .empty { grid-column: 1 / -1; }
+    .newsite button { padding: 0 20px; }
+    .card img { width: 140px; height: 140px; }
+    .card .cm textarea { min-height: 5em; }
+    /* 現場を開いたときの写真：4列 */
+    .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    /* 撮るボタン：大きすぎないように */
+    .photo-btns { max-width: 700px; width: 100%; margin: 0 auto; }
+    .photo-btns label { padding: 14px 6px; font-size: 1.05rem; }
+    /* 過去の写真の下のボタン：横1列に並べる */
+    #v-past footer { display: grid; grid-template-columns: 3fr 3fr 1fr; gap: 10px; align-items: stretch; }
+    #v-past footer .selbar { grid-column: 1 / -1; margin-bottom: 0; }
+    #v-past footer .btn, #v-past footer .two { margin-top: 0 !important; }
+    /* 大きく見る画面：写真を大きく */
+    .sheet { border-radius: 14px; margin-bottom: 24px; }
+  }
+  @media (min-width: 1100px) {
+    #shoot-site-list, #past-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版17</span></h1>
+    <h1>現場写真 <span class="ver">版18</span></h1>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
   <nav class="tabs">
@@ -303,7 +331,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：17（撮ったらすぐ保存・現場ごとにドライブへ送る）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：18（iPad の広い画面に合わせて並べる）</p>
   </section>
 </div>
 
