@@ -6,13 +6,15 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v20.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v20.png">
+<link rel="icon" href="icons/icon-192-v21.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v21.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
+  .recvrow { flex: none; display: flex; gap: 8px; }
+  .recvrow .recv { flex: 1; min-width: 0; white-space: normal; margin-left: 0; text-align: center; padding: 6px 8px; font: inherit; font-size: .85rem; font-weight: 700; }
   .sitebox { flex: none; display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .sitebox .srow { border: 0; border-radius: 0; }
   .sacts { display: flex; border-top: 1px solid var(--line); }
@@ -171,6 +173,7 @@
   .sheet ol { margin: 6px 0 0; padding-left: 1.4em; font-size: .9rem; }
   /* ---------- iPad・広い画面（版18）：幅いっぱいに使い、並べる数を増やす ---------- */
   @media (min-width: 768px) {
+    html { font-size: 23px; } /* iPad は文字を約2ポイント大きく（版21） */
     .app { max-width: none; }
     main { padding: 14px 24px 0; gap: 12px; }
     footer { padding: 10px 24px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
@@ -181,8 +184,10 @@
     .newsite button { padding: 0 20px; }
     .card img { width: 140px; height: 140px; }
     .card .cm textarea { min-height: 5em; }
-    /* 現場を開いたときの写真：4列 */
-    .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    /* 現場を開いたときの写真：横に2枚ずつ、大きく（版21）。横長の写真が切れすぎないように 4:3 */
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .th .pic { padding-top: 75%; }
+    .th .chk { width: 44px; height: 44px; line-height: 40px; font-size: 1.1rem; }
     /* 撮るボタン：大きすぎないように */
     .photo-btns { max-width: 700px; width: 100%; margin: 0 auto; }
     .photo-btns label { padding: 14px 6px; font-size: 1.05rem; }
@@ -195,7 +200,6 @@
   }
   @media (min-width: 1100px) {
     #shoot-site-list, #past-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   }
   [hidden] { display: none !important; }
 </style>
@@ -203,7 +207,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版20</span></h1>
+    <h1>現場写真 <span class="ver">版21</span></h1>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
   <nav class="tabs">
@@ -249,7 +253,11 @@
       <div class="filters">
         <button type="button" data-f="all" class="on">全部</button>
         <button type="button" data-f="unsent">まだ送っていない</button>
-        <label class="recv">📥 受け取る<input id="recv-file" type="file"></label>
+      </div>
+      <!-- 受け取る（版21）：ドライブから全部／届いたファイルから -->
+      <div class="recvrow">
+        <button id="recv-drive" class="recv" type="button">☁ ドライブから受け取る</button>
+        <label class="recv">📥 ファイルから受け取る<input id="recv-file" type="file" multiple></label>
       </div>
       <!-- 現場を開いたとき：現場名・現場のコメント（直せる） -->
       <div id="site-head" class="site-head" hidden>
@@ -331,7 +339,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：20（iPhone・iPad 同士の AirDrop で、受け取る側の現場写真に入れられる）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：21（ドライブから全部受け取る・届いたファイルをまとめて受け取る・iPad の文字を大きく）</p>
   </section>
 </div>
 
