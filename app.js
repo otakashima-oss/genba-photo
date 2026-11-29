@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版21）
+/* 現場写真：画面の動き（版22）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -485,16 +485,17 @@
     $('sel-clear').hidden = !n; $('usage').hidden = !!n;
     $('sel-send').disabled = !n || sendingNow;
     $('sel-share').disabled = !(n || openSite) || sendingNow;
-    $('sel-share').textContent = n || !openSite ? '📤 ほかの人に渡す' : '📤 全部を渡す';
+    $('sel-share').textContent = n || !openSite ? '渡す' : '全部渡す';
     document.querySelector('#v-past footer').hidden = !openSite && !n;
     $('sel-pdf').disabled = !(n || openSite) || sendingNow;
     $('sel-del').disabled = !n || sendingNow;
     if (!n && openSite && !sendingNow) {
       var un = bySite(openSite).filter(function (r) { return !r.sentAt; }).length;
       $('sel-send').disabled = false;
-      $('sel-send').textContent = un ? 'この現場の全部（未送信 ' + un + '枚）をドライブへ送る' : '✓ この現場は全部送信済（押すと送り直し）';
-      $('sel-count').textContent = '写真を選ぶと、その写真だけ送れます';
-    } else if (!sendingNow) $('sel-send').textContent = n ? n + '枚をドライブへ送る' : '現場を選ぶと送れます';
+      $('sel-send').textContent = un ? '☁ 全部送る' : '✓ 送信済';
+      $('sel-count').textContent = un ? '未送信 ' + un + '枚。○で選べば、その写真だけ' : '○で選べば、その写真だけ';
+    } else if (!sendingNow) $('sel-send').textContent = n ? '☁ ' + n + '枚送る' : '☁ 送る';
+    $('usage').hidden = $('usage').hidden || !!openSite; // 現場を開いているときは、容量の表示を出さない（1行に収める）
   }
   var qTimer = null;
   $('q').addEventListener('input', function () { clearTimeout(qTimer); qTimer = setTimeout(renderPast, 200); });
@@ -699,7 +700,7 @@
     function next(i) {
       if (i >= list.length) return Promise.resolve();
       var r = list[i];
-      btn.textContent = '送っています…（' + (i + 1) + ' / ' + total + '枚）';
+      btn.textContent = '送信中 ' + (i + 1) + '/' + total;
       $('msg').textContent = 'ドライブへ送っています…（' + (i + 1) + ' / ' + total + '枚）';
       return idb.getPhoto(r.id).then(function (data) {
         if (!data) throw new Error('「' + r.site + '」' + r.shot + ' の写真が携帯の中に見つかりませんでした。');

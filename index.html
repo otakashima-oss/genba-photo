@@ -6,13 +6,18 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v21.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v21.png">
+<link rel="icon" href="icons/icon-192-v22.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v22.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
+  .actbar { display: grid; grid-template-columns: 1.45fr 1fr 1.15fr .8fr; gap: 5px; }
+  .actbar .btn { margin: 0; padding: 6px 1px; font-size: .85rem; line-height: 1.25; white-space: nowrap; overflow: hidden; }
+  #v-past footer .selbar span#sel-count { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #v-past footer { padding-top: 6px; }
+  #v-past footer .selbar { margin-bottom: 4px; font-size: .78rem; }
   .recvrow { flex: none; display: flex; gap: 8px; }
   .recvrow .recv { flex: 1; min-width: 0; white-space: normal; margin-left: 0; text-align: center; padding: 6px 8px; font: inherit; font-size: .85rem; font-weight: 700; }
   .sitebox { flex: none; display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -38,7 +43,7 @@
 
   /* 「撮る」「過去の写真」の切り替え */
   .tabs { flex: none; display: flex; background: var(--white); border-bottom: 1px solid var(--line); }
-  .tabs button { flex: 1; border: 0; background: none; font: inherit; font-weight: 700; font-size: .95rem; padding: 9px 4px; color: var(--sub); border-bottom: 3px solid transparent; }
+  .tabs button { flex: 1; border: 0; background: none; font: inherit; font-weight: 700; font-size: .95rem; padding: 5px 4px; color: var(--sub); border-bottom: 3px solid transparent; }
   .tabs button.on { color: var(--main); border-bottom-color: var(--main); }
   .badge { display: inline-block; background: #f0a020; color: #fff; border-radius: 999px; font-size: .72rem; padding: 0 7px; margin-left: 4px; vertical-align: 1px; }
 
@@ -177,7 +182,7 @@
     .app { max-width: none; }
     main { padding: 14px 24px 0; gap: 12px; }
     footer { padding: 10px 24px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
-    .tabs button { font-size: 1.05rem; padding: 12px 4px; }
+    .tabs button { font-size: 1.05rem; padding: 8px 4px; }
     /* 現場の一覧・撮った写真：2列 */
     #shoot-site-list, #past-list, #list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; }
     #past-list > .group, #past-list > .empty, #shoot-site-list > .empty, #list > .empty { grid-column: 1 / -1; }
@@ -192,9 +197,6 @@
     .photo-btns { max-width: 700px; width: 100%; margin: 0 auto; }
     .photo-btns label { padding: 14px 6px; font-size: 1.05rem; }
     /* 過去の写真の下のボタン：横1列に並べる */
-    #v-past footer { display: grid; grid-template-columns: 3fr 3fr 1fr; gap: 10px; align-items: stretch; }
-    #v-past footer .selbar { grid-column: 1 / -1; margin-bottom: 0; }
-    #v-past footer .btn, #v-past footer .two { margin-top: 0 !important; }
     /* 大きく見る画面：写真を大きく */
     .sheet { border-radius: 14px; margin-bottom: 24px; }
   }
@@ -207,7 +209,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版21</span></h1>
+    <h1>現場写真 <span class="ver">版22</span></h1>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
   <nav class="tabs">
@@ -271,12 +273,13 @@
     </main>
     <footer>
       <div class="selbar"><span id="sel-count">現場を選んでください</span><span id="usage" class="usage"></span><button id="sel-clear" type="button" hidden>選ぶのをやめる</button></div>
-      <button id="sel-send" class="btn ok" type="button" disabled>ドライブへ送る</button>
-      <div class="two" style="margin-top:8px">
-        <button id="sel-pdf" class="btn sub" type="button" disabled>📄 報告書PDF</button>
-        <button id="sel-share" class="btn sub" type="button" disabled>📤 ほかの人に渡す</button>
+      <!-- 版22：ボタンは小さく横1列にして、写真を広く見せる -->
+      <div class="actbar">
+        <button id="sel-send" class="btn ok" type="button" disabled>☁ 送る</button>
+        <button id="sel-pdf" class="btn sub" type="button" disabled>PDF</button>
+        <button id="sel-share" class="btn sub" type="button" disabled>渡す</button>
+        <button id="sel-del" class="btn sub danger" type="button" disabled>消す</button>
       </div>
-      <button id="sel-del" class="btn sub danger" type="button" disabled style="margin-top:8px">消す</button>
     </footer>
   </div>
 </div>
@@ -339,7 +342,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：21（ドライブから全部受け取る・届いたファイルをまとめて受け取る・iPad の文字を大きく）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：22（ボタンを小さくして写真を広く）</p>
   </section>
 </div>
 
