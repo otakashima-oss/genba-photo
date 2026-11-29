@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版19）
+/* 現場写真：画面の動き（版20）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -728,6 +728,12 @@
       var nts = {}; items.forEach(function (x) { if (noteOf(x.site)) nts[x.site] = noteOf(x.site); }); // 現場のコメント
       var body = JSON.stringify({ app: SHARE_MARK, v: 1, from: store.get('employee'), made: now(), notes: nts, items: items });
       shareFile = new File([body], shareName(list), { type: 'text/plain' });
+      // iPhone・iPad は .txt だと AirDrop で「Pages」などに開かれてしまう。アプリの決まっていない形（.genba）にすると、
+      // 受け取った側の「ファイル」アプリの「ダウンロード」に入り、「📥 受け取る」で選べる（版20）。Android は共有できる形が決まっているので .txt のまま
+      if (ios) {
+        var g = new File([body], shareName(list).replace(/\.txt$/, '.genba'), { type: 'application/octet-stream' });
+        if (navigator.canShare && navigator.canShare({ files: [g] })) shareFile = g;
+      }
       if (shareUrl) URL.revokeObjectURL(shareUrl);
       shareUrl = URL.createObjectURL(shareFile);
       var sites = []; items.forEach(function (x) { if (sites.indexOf(x.site) < 0) sites.push(x.site); });
@@ -740,7 +746,7 @@
   }
   $('share-go').onclick = function () {
     if (!shareFile) return;
-    navigator.share({ files: [shareFile], title: shareFile.name.replace(/\.txt$/, '') }).then(function () {
+    navigator.share({ files: [shareFile], title: shareFile.name.replace(/\.(txt|genba)$/, '') }).then(function () {
       $('share').hidden = true; sel = {}; renderPast();
       show('渡しました。相手に「過去の写真」→「📥 受け取る」で読み込んでもらってください。', 'good');
     }, function (e) {
