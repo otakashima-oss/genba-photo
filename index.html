@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v24.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v24.png">
+<link rel="icon" href="icons/icon-192-v25.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v25.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
@@ -103,7 +103,8 @@
   .card .meta b { color: var(--text); }
   .card .cm { display: flex; gap: 6px; align-items: stretch; }
   .card textarea { flex: 1; height: 4.2em; font-size: .95rem; padding: 6px 8px; }
-  .card .mic { flex: none; width: 54px; border: 0; border-radius: 8px; background: var(--rec); color: #fff; font: inherit; font-weight: 700; font-size: .85rem; }
+  .card .mic { flex: none; width: 58px; border: 2px solid var(--rec); border-radius: 8px; background: var(--white); color: var(--rec); font: inherit; font-weight: 700; font-size: .85rem; line-height: 1.3; }
+  .card .mic.on { background: var(--rec); color: #fff; } /* 聞いているあいだ（版25） */
   .card .mic.on { background: var(--text); animation: pulse 1.4s infinite; }
   .card .del { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: .9rem; line-height: 26px; padding: 0; }
   .card .interim { font-size: .8rem; color: var(--sub); min-height: 0; }
@@ -219,7 +220,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版24</span></h1>
+    <h1>現場写真 <span class="ver">版25</span></h1>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
   <nav class="tabs">
@@ -373,7 +374,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：24（最初の画面からも受け取れる）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：25（コメント欄の 🎤 話す ボタン）</p>
   </section>
 </div>
 
@@ -396,8 +397,8 @@
   </section>
 </div>
 
-<script src="config.js?v=24"></script>
+<script src="config.js?v=25"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

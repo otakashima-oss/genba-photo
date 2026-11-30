@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版24）
+/* 現場写真：画面の動き（版25）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -110,7 +110,14 @@
     if (v === 'past') renderPast(); else showShoot();
   }
   $('tab-shoot').onclick = function () { showView('shoot'); };
-  $('tab-past').onclick = function () { showView('past'); };
+  $('tab-past').onclick = function () {
+    // 版25：今撮っている現場から来たときは、その現場の写真をすぐ見せる（探す言葉・絞り込みも外す）
+    if (curSite && !$('v-shoot').hidden && !$('shoot-site').hidden) {
+      openSite = curSite; filter = 'all'; $('q').value = '';
+      Array.prototype.forEach.call(document.querySelectorAll('.filters button'), function (x) { x.className = x.dataset.f === 'all' ? 'on' : ''; });
+    }
+    showView('past'); $('past-list').scrollTop = 0;
+  };
 
   // ---------- 現場（版16：最初の画面は現場リスト。現場を選ぶと、その現場の撮影になる） ----------
   function sites() { try { return JSON.parse(store.get('sites') || '[]'); } catch (e) { return []; } }
@@ -277,8 +284,8 @@
   var cTimers = {};
   function saveComment(r, v) {
     v = String(v || '').slice(0, 2000);
-    if (v === (r.comment || '')) return;
-    r.comment = v; idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
+    if (v === (r.comment || '')) return Promise.resolve();
+    r.comment = v; return idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
   }
   function render() {
     var list = $('list');
@@ -288,13 +295,15 @@
     mine.forEach(function (r, i) {
       var card = document.createElement('div'); card.className = 'card'; card.dataset.key = r.id;
       card.innerHTML = '<img alt=""><div class="body"><div class="meta"><b>' + (i + 1) + '枚目</b>　撮影日時：' + r.shot + '<span class="csent"></span></div>' +
-        '<div class="cm"><textarea placeholder="この写真のコメント（欄を押して、キーボードの 🎤 で話せます）"></textarea></div></div>' +
+        '<div class="cm"><textarea placeholder="この写真のコメント（右の 🎤 を押して話すか、欄を押して入力）"></textarea></div></div>' +
         '<button class="del" type="button" aria-label="この写真を消す">×</button>';
       card.querySelector('img').src = 'data:image/jpeg;base64,' + r.thumb;
       if (r.sentAt) card.querySelector('.csent').textContent = '　✓ 送信済';
       var ta = card.querySelector('textarea'); ta.value = r.comment || '';
       ta.addEventListener('input', function () { clearTimeout(cTimers[r.id]); cTimers[r.id] = setTimeout(function () { saveComment(r, ta.value); }, 500); });
       ['change', 'compositionend', 'blur'].forEach(function (ev) { ta.addEventListener(ev, function () { clearTimeout(cTimers[r.id]); saveComment(r, ta.value); }); });
+      // 🎤 話す（版25）：聞き取った文字をコメント欄に入れて、すぐ保存
+      card.querySelector('.cm').appendChild(micButton(ta, function (v) { clearTimeout(cTimers[r.id]); return saveComment(r, v); }));
       card.querySelector('.del').onclick = function () {
         if (!confirm((i + 1) + '枚目の写真' + (r.sentAt ? '' : '（まだ送っていません）') + 'を携帯から消しますか？元に戻せません。')) return;
         idb.removeAll([r.id]).then(loadRecords).then(render);
@@ -384,6 +393,9 @@
       all[r.site].push(r);
       if (matches(r, toks, nt)) hit[r.site].push(r);
     });
+    // 現場の並びは、アプリに保存した時刻（created）の新しい順（版25。iPad のカメラの撮影日時がずれていても、今撮った現場が上）
+    var last = {}; order.forEach(function (s) { last[s] = all[s].reduce(function (m, r) { var c = r.created || r.shot || ''; return c > m ? c : m; }, ''); });
+    order.sort(function (a, b) { return last[b].localeCompare(last[a]); });
     var sitesHit = order.filter(function (s) { return hit[s].length; });
     if (openSite && !(hit[openSite] && hit[openSite].length)) openSite = '';
     var box = $('past-list'); box.innerHTML = ''; shown = [];
@@ -1180,8 +1192,53 @@
     }).catch(function (e) { btn.disabled = false; show((e && e.message ? e.message.replace('送れ', '受け取れ').replace('送って', '押して') : '') || 'ドライブから受け取れませんでした。', 'err'); });
   };
 
+  // ---------- 🎤 話す（版25） ----------
+  // iPhone・iPad のホーム画面アプリでは、音声認識は開くたびに1回しか聞き取らない（版5〜10で確認）。
+  // そこで iPhone・iPad では、聞き取りが終わったらコメントを保存してから画面を読み直す。読み直すと次の 🎤 もまた聞き取れる（はず。実機で確認する）。
+  // 読み直したあとは、同じ現場（cur_site）・同じスクロール位置（mic_scroll）に戻す
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, micNow = null;
+  function micButton(ta, save) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'mic'; b.innerHTML = '🎤<br>話す';
+    if (!SR) { b.hidden = true; return b; }
+    b.onclick = function () {
+      if (micNow) { try { micNow.stop(); } catch (e) {} return; } // 聞いているときに押したら止める
+      var rec, done = false, saving = Promise.resolve();
+      var at = (document.activeElement === ta && ta.selectionEnd != null) ? ta.selectionEnd : ta.value.length;
+      try { rec = new SR(); } catch (e) { show('この端末では、アプリの中の音声入力が使えません。欄を押して、キーボードの 🎤 で話してください。', 'err'); return; }
+      micNow = rec; rec.lang = 'ja-JP'; rec.interimResults = false; rec.continuous = false; rec.maxAlternatives = 1;
+      b.classList.add('on'); b.innerHTML = '●<br>止める';
+      function finish() {
+        if (done) return; done = true; clearTimeout(rec._t); micNow = null;
+        b.classList.remove('on'); b.innerHTML = '🎤<br>話す';
+        if (ios) saving.then(function () { // 保存してから読み直す
+          try { sessionStorage.setItem('mic_scroll', String($('list').scrollTop)); } catch (e) {}
+          location.reload();
+        });
+      }
+      rec.onresult = function (e) {
+        var s = ''; for (var i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) s += e.results[i][0].transcript;
+        if (!s) return;
+        ta.value = ta.value.slice(0, at) + s + ta.value.slice(at); at += s.length;
+        saving = Promise.resolve(save(ta.value));
+        setTimeout(function () { try { rec.stop(); } catch (x) {} finish(); }, 400); // 止めた合図 onend が来ないことがあるので
+      };
+      rec.onerror = function (e) {
+        var er = e && e.error;
+        if (er === 'not-allowed' || er === 'service-not-allowed') show('マイクが使えません。設定 → 一般 → キーボード →「音声入力」をオンにし、マイクの使用を「許可」してください。', 'err');
+        else if (er === 'no-speech') show('声が聞き取れませんでした。もう一度 🎤 を押して話してください。', 'info');
+        else if (er !== 'aborted') show('音声入力がうまくいきませんでした（' + er + '）。欄を押して、キーボードでも入力できます。', 'err');
+      };
+      rec.onend = finish;
+      rec._t = setTimeout(function () { try { rec.abort(); } catch (x) {} finish(); }, 30000); // 30秒で打ち切る
+      try { rec.start(); } catch (x) { finish(); show('音声入力を始められませんでした。もう一度押してください。', 'err'); }
+    };
+    return b;
+  }
+
   migrateOutbox().then(migrateDrafts).then(loadRecords).catch(function () {}).then(function () {
     if (curSite) openShootSite(curSite); else showShoot(); // 最初は現場リスト（カメラから戻って読み直したときは、その現場の続き）
+    // 🎤 のあとで読み直したときは、同じスクロール位置に戻す（版25）
+    try { var ms = sessionStorage.getItem('mic_scroll'); if (ms !== null) { sessionStorage.removeItem('mic_scroll'); if (curSite) $('list').scrollTop = Number(ms) || 0; } } catch (e) {}
     relayPull(true); // 自分あての写真があれば、自動で受け取る（版23）
   });
 
