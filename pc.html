@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>現場写真 パソコン版</title>
-<link rel="icon" href="icons/icon-192-v26.png">
+<link rel="icon" href="icons/icon-192-v27.png">
 <style>
   :root { --main: #1f5fa8; --main-dark: #174a84; --ok: #1e7b3a; --rec: #d93025; --bg: #f3f6fa; --text: #1f2933; --sub: #5b6875; --line: #c9d3de; --white: #fff; --warn: #b26a00; }
   * { box-sizing: border-box; }
@@ -23,7 +23,7 @@
   header .who { font-size: .9rem; opacity: .9; }
   header button { border: 1px solid rgba(255,255,255,.6); background: rgba(255,255,255,.12); color: #fff; border-radius: 6px; padding: 5px 12px; }
 
-  .msg { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: 720px; padding: 10px 16px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.15); font-weight: 600; }
+  .msg { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: 720px; padding: 10px 16px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.15); font-weight: 600; }
   .msg.info { background: #e8f0fb; color: var(--main-dark); border: 1px solid #b6cdee; }
   .msg.good { background: #e7f4ea; color: var(--ok); border: 1px solid #a9d5b4; }
   .msg.err { background: #fdecea; color: #a52a1f; border: 1px solid #f1b3ab; }
@@ -99,7 +99,7 @@
 </head>
 <body>
 <header>
-  <h1>現場写真　パソコン版 <span class="ver">版26</span></h1>
+  <h1>現場写真　パソコン版 <span class="ver">版27</span></h1>
   <span class="sp"></span>
   <span class="who" id="who">未ログイン</span>
   <button id="login" type="button">Google でログイン</button>
@@ -164,17 +164,23 @@
   </div>
 </div>
 
-<!-- 書類の入力 -->
-<div id="docform" class="modal" hidden>
-  <div class="box" style="width:min(760px,100%)">
-    <div class="bh"><b id="d-title"></b><span class="sp"></span><button id="d-close" class="btn" type="button">✕ 閉じる</button></div>
-    <div class="bb"><div id="d-fields" class="form"></div></div>
-    <div class="bf"><span id="d-info" class="hint" style="margin-right:auto;align-self:center"></span><button id="d-print" class="btn main" type="button">🖨 印刷・PDF を作る</button></div>
+<!-- 書類の編集（版27）：書類をそのまま表示し、文字の欄をクリックして直す → 印刷・保存 -->
+<div id="doced" class="modal" hidden>
+  <div class="box" style="width:min(1000px,100%);height:100%">
+    <div class="bh">
+      <b id="d-title"></b><span id="d-info" class="hint"></span><span class="sp"></span>
+      <button id="d-print" class="btn" type="button">🖨 印刷</button>
+      <button id="d-save" class="btn main" type="button">💾 保存（ドライブに PDF）</button>
+      <button id="d-pdf" class="btn ok" type="button">⬇ PDF をパソコンに保存</button>
+      <button id="d-close" class="btn" type="button">✕ 閉じる</button>
+    </div>
+    <div class="hint" style="padding:6px 16px;background:#fffbe6;border-bottom:1px solid #f0e2a8">黄色の欄をクリックすると、文字を直接書き直せます。空の欄は印刷・PDF には出ません。書き直した内容は「保存」「印刷」のときに現場のフォルダへ記録し、次に開いたときも残ります。</div>
+    <iframe id="d-frame" title="書類" style="flex:1;min-height:0;border:0;background:#8a96a5;width:100%"></iframe>
   </div>
 </div>
 
-<script src="config.js?v=26"></script>
+<script src="config.js?v=27"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="pc.js?v=26"></script>
+<script src="pc.js?v=27"></script>
 </body>
 </html>

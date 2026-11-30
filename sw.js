@@ -1,6 +1,6 @@
 // 電波がないときでもアプリを開けるようにする（https で公開したときに働く）
-const CACHE = "genba-v26";
-const FILES = ["./", "index.html", "app.js", "config.js", "manifest.webmanifest", "icons/icon-192-v26.png", "icons/icon-512-v26.png", "icons/apple-touch-icon-v26.png", "office.html", "office.js", "pc.html", "pc.js"];
+const CACHE = "genba-v27";
+const FILES = ["./", "index.html", "app.js", "config.js", "manifest.webmanifest", "icons/icon-192-v27.png", "icons/icon-512-v27.png", "icons/apple-touch-icon-v27.png", "office.html", "office.js", "pc.html", "pc.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
