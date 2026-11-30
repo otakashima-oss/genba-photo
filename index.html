@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v23.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v23.png">
+<link rel="icon" href="icons/icon-192-v24.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v24.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
@@ -219,7 +219,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版23</span></h1>
+    <h1>現場写真 <span class="ver">版24</span></h1>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
   <nav class="tabs">
@@ -234,6 +234,11 @@
       <div class="newsite">
         <input id="new-site" autocomplete="off" enterkeyhint="go" placeholder="新しい現場名（例）山田様邸 太陽光">
         <button id="new-site-go" type="button">＋ 新しい現場</button>
+      </div>
+      <!-- 受け取る（版24）：最初の画面からも受け取れるように -->
+      <div class="recvrow">
+        <button id="recv-drive2" class="recv" type="button">☁ ドライブ受取</button>
+        <label class="recv">📥 ファイル受取<input id="recv-file2" type="file" multiple></label>
       </div>
       <div class="hint">撮る現場を選んでください。</div>
       <div class="list" id="shoot-site-list"></div>
@@ -368,7 +373,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：23（受け渡し係：相手を選んで渡す・開くと自動で受け取る）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：24（最初の画面からも受け取れる）</p>
   </section>
 </div>
 
@@ -391,8 +396,8 @@
   </section>
 </div>
 
-<script src="config.js?v=13"></script>
+<script src="config.js?v=24"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版23）
+/* 現場写真：画面の動き（版24）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -1107,6 +1107,8 @@
       if (curSite) $('site-note').value = noteOf(curSite);
       openSite = ''; filter = 'all'; $('q').value = '';
       Array.prototype.forEach.call(document.querySelectorAll('.filters button'), function (x) { x.className = x.dataset.f === 'all' ? 'on' : ''; });
+      // 最初の画面（現場リスト）で受け取ったときは、受け取った写真が見えるように「過去の写真」へ（版24）
+      if (good && !$('v-shoot').hidden && !$('shoot-sites').hidden) showView('past');
       renderPast(); $('past-list').scrollTop = 0;
       show(msg, good ? 'good' : 'info');
     });
@@ -1133,6 +1135,10 @@
       return afterTakeIn((who.length ? who.join('・') + ' さんから ' : '') + tot + ' 枚を受け取りました。' + (dup ? '（' + dup + ' 枚は、もう入っていたので飛ばしました）' : '') + (bad ? '（読めないファイルが ' + bad + ' つありました）' : ''), tot > 0);
     });
   };
+
+  // 最初の画面（現場リスト）の受け取るボタン（版24）：過去の写真の画面と同じ動き
+  $("recv-file2").onchange = $("recv-file").onchange;
+  $("recv-drive2").onclick = function () { $("recv-drive").click(); };
 
   // ☁ ドライブから受け取る（版21）：このアプリが自分の Google ドライブに送った写真のうち、
   // この携帯・iPad にまだない写真を全部取り込む。同じ Google アカウントの携帯と iPad の間で使う
