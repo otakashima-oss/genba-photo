@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>現場写真 パソコン版</title>
+<link rel="icon" href="icons/icon-192-v26.png">
+<style>
+  :root { --main: #1f5fa8; --main-dark: #174a84; --ok: #1e7b3a; --rec: #d93025; --bg: #f3f6fa; --text: #1f2933; --sub: #5b6875; --line: #c9d3de; --white: #fff; --warn: #b26a00; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: var(--text); background: var(--bg); display: flex; flex-direction: column; font-size: 15px; }
+  button { font: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, textarea { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--white); }
+  textarea { resize: vertical; }
+  [hidden] { display: none !important; }
+
+  header { flex: none; display: flex; align-items: center; gap: 12px; background: var(--main); color: #fff; padding: 8px 16px; }
+  header h1 { margin: 0; font-size: 1.2rem; }
+  header .ver { background: #f5a623; border-radius: 999px; font-size: .72rem; padding: 1px 8px; vertical-align: 2px; }
+  header .sp { flex: 1; }
+  header .who { font-size: .9rem; opacity: .9; }
+  header button { border: 1px solid rgba(255,255,255,.6); background: rgba(255,255,255,.12); color: #fff; border-radius: 6px; padding: 5px 12px; }
+
+  .msg { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 50; max-width: 720px; padding: 10px 16px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.15); font-weight: 600; }
+  .msg.info { background: #e8f0fb; color: var(--main-dark); border: 1px solid #b6cdee; }
+  .msg.good { background: #e7f4ea; color: var(--ok); border: 1px solid #a9d5b4; }
+  .msg.err { background: #fdecea; color: #a52a1f; border: 1px solid #f1b3ab; }
+
+  .wrap { flex: 1; min-height: 0; display: flex; }
+  /* 左：現場の一覧 */
+  aside { flex: none; width: 320px; border-right: 1px solid var(--line); background: var(--white); display: flex; flex-direction: column; }
+  aside .tools { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); }
+  .newsite { display: flex; gap: 6px; }
+  .newsite input { flex: 1; min-width: 0; }
+  .btn { border: 1px solid var(--main); background: var(--white); color: var(--main); border-radius: 6px; padding: 6px 12px; font-weight: 700; white-space: nowrap; }
+  .btn.main { background: var(--main); color: #fff; }
+  .btn.ok { border-color: var(--ok); color: var(--ok); }
+  .btn.danger { border-color: var(--rec); color: var(--rec); }
+  #sites { flex: 1; overflow-y: auto; }
+  .site { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #e6ebf1; background: none; padding: 8px 12px; }
+  .site:hover { background: #f1f5fa; }
+  .site.on { background: #e3ecf8; box-shadow: inset 4px 0 0 var(--main); }
+  .site img, .site .noimg { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 6px; background: #e8edf3; }
+  .site .sb { min-width: 0; }
+  .site b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .site small { color: var(--sub); }
+  .empty { color: var(--sub); padding: 24px; text-align: center; line-height: 1.8; }
+
+  /* 右：現場の写真 */
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .shead { flex: none; padding: 14px 18px 10px; background: var(--white); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+  .shead .t { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .shead h2 { margin: 0; font-size: 1.35rem; }
+  .shead .t small { color: var(--sub); }
+  .shead .t a { margin-left: auto; color: var(--main); font-size: .9rem; }
+  .docs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .docs .doc { border: 0; background: var(--main); color: #fff; border-radius: 8px; padding: 9px 16px; font-weight: 700; }
+  .docs .doc:hover { background: var(--main-dark); }
+  .docs .sp { flex: 1; }
+  #site-note { width: 100%; min-height: 2.4em; height: 2.4em; }
+  .selbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 18px; background: #eef3f9; border-bottom: 1px solid var(--line); font-size: .92rem; }
+  .selbar .sp { flex: 1; }
+  #grid { flex: 1; overflow-y: auto; padding: 16px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; align-content: start; }
+  .ph { position: relative; background: var(--white); border: 2px solid transparent; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
+  .ph.sel { border-color: var(--main); }
+  .ph .pic { aspect-ratio: 4 / 3; background: #e8edf3; }
+  .ph .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ph .chk { position: absolute; top: 8px; left: 8px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; background: rgba(255,255,255,.85); color: #fff; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .ph.sel .chk { background: var(--main); }
+  .ph .cap { padding: 6px 10px 8px; font-size: .85rem; }
+  .ph .cap .d { color: var(--sub); }
+  .ph .cap .c { margin-top: 2px; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .welcome { margin: auto; max-width: 560px; text-align: center; line-height: 1.9; color: var(--sub); padding: 24px; }
+  .welcome h2 { color: var(--text); }
+
+  /* 写真を大きく見る・書類の入力 */
+  .modal { position: fixed; inset: 0; background: rgba(15,25,40,.6); z-index: 40; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .box { background: var(--white); border-radius: 12px; width: min(1100px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .box .bh { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .box .bh b { font-size: 1.1rem; }
+  .box .bh .sp { flex: 1; }
+  .box .bb { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; }
+  .box .bf { flex: none; display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .viewer .bb { display: flex; gap: 16px; }
+  .viewer .big { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; background: #111; border-radius: 8px; }
+  .viewer .big img { max-width: 100%; max-height: 70vh; display: block; }
+  .viewer .side { flex: none; width: 300px; display: flex; flex-direction: column; gap: 8px; }
+  .viewer .side textarea { min-height: 9em; }
+  .form { display: grid; grid-template-columns: 9em 1fr; gap: 8px 12px; align-items: start; }
+  .form label { padding-top: 7px; font-weight: 700; font-size: .92rem; }
+  .form input, .form textarea { width: 100%; }
+  .form textarea { min-height: 5.5em; }
+  .form .note { grid-column: 1 / -1; color: var(--sub); font-size: .88rem; margin: 0; }
+  .form .row { display: flex; gap: 14px; align-items: center; padding-top: 6px; flex-wrap: wrap; }
+  .hint { color: var(--sub); font-size: .88rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>現場写真　パソコン版 <span class="ver">版26</span></h1>
+  <span class="sp"></span>
+  <span class="who" id="who">未ログイン</span>
+  <button id="login" type="button">Google でログイン</button>
+  <button id="reload" type="button" hidden>⟳ 読み直す</button>
+</header>
+<div id="msg" class="msg" hidden></div>
+
+<div class="wrap">
+  <aside>
+    <div class="tools">
+      <div class="newsite"><input id="new-site" placeholder="新しい現場名（例）山田様邸 太陽光"><button id="new-site-go" class="btn main" type="button">＋ 作る</button></div>
+      <input id="q" type="search" placeholder="🔍 現場名・コメントで探す">
+    </div>
+    <div id="sites"><div class="empty">「Google でログイン」を押すと、<br>ドライブの現場が出ます。</div></div>
+  </aside>
+
+  <main>
+    <div id="welcome" class="welcome">
+      <h2>現場写真　パソコン版</h2>
+      携帯の「現場写真」で送った写真を、Google ドライブの<br>「現場写真（アプリ）」フォルダの中で <b>現場ごとのフォルダ</b> に分けて管理します。<br>
+      左の一覧から現場を選ぶと、写真を見たり、<b>工事写真台帳・提案書・作業指示書</b> を作ったりできます。<br>
+      <span class="hint">携帯で写真を送ったときと同じ Google アカウントでログインしてください。</span>
+    </div>
+
+    <div id="site-view" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div class="shead">
+        <div class="t"><h2 id="s-name"></h2><small id="s-info"></small><a id="s-open" href="#" target="_blank" rel="noopener">ドライブでフォルダを開く ↗</a></div>
+        <div class="docs">
+          <button class="doc" type="button" data-doc="daicho">📒 工事写真台帳</button>
+          <button class="doc" type="button" data-doc="teian">📝 提案書</button>
+          <button class="doc" type="button" data-doc="shiji">🛠 作業指示書</button>
+          <span class="sp"></span>
+          <label class="btn" for="add-file">📷 写真を追加</label><input id="add-file" type="file" accept="image/*" multiple hidden>
+        </div>
+        <textarea id="site-note" placeholder="この現場のコメント（工事の内容・注意点など）。書くと自動で保存します"></textarea>
+      </div>
+      <div class="selbar">
+        <button id="sel-all" class="btn" type="button">全部選ぶ</button>
+        <span id="sel-info" class="hint">写真の ○ を押すと選べます。書類には、選んだ写真（選ばなければ全部）を使います。</span>
+        <span class="sp"></span>
+        <button id="sel-save" class="btn ok" type="button" hidden>⬇ 選んだ写真をパソコンに保存</button>
+        <button id="sel-del" class="btn danger" type="button" hidden>🗑 選んだ写真を消す</button>
+      </div>
+      <div id="grid"></div>
+    </div>
+  </main>
+</div>
+
+<!-- 写真を大きく見る -->
+<div id="viewer" class="modal" hidden>
+  <div class="box viewer">
+    <div class="bh"><button id="v-prev" class="btn" type="button">‹ 前</button><button id="v-next" class="btn" type="button">次 ›</button><b id="v-pos"></b><span class="sp"></span><button id="v-close" class="btn" type="button">✕ 閉じる</button></div>
+    <div class="bb">
+      <div class="big"><img id="v-img" alt=""></div>
+      <div class="side">
+        <div id="v-meta" class="hint"></div>
+        <b>写真のコメント</b>
+        <textarea id="v-comment" placeholder="コメント（直すと、ドライブに保存します）"></textarea>
+        <span class="hint">ここで直したコメントは、ドライブと書類に使われます。携帯の中のコメントは変わりません。</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 書類の入力 -->
+<div id="docform" class="modal" hidden>
+  <div class="box" style="width:min(760px,100%)">
+    <div class="bh"><b id="d-title"></b><span class="sp"></span><button id="d-close" class="btn" type="button">✕ 閉じる</button></div>
+    <div class="bb"><div id="d-fields" class="form"></div></div>
+    <div class="bf"><span id="d-info" class="hint" style="margin-right:auto;align-self:center"></span><button id="d-print" class="btn main" type="button">🖨 印刷・PDF を作る</button></div>
+  </div>
+</div>
+
+<script src="config.js?v=26"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="pc.js?v=26"></script>
+</body>
+</html>
