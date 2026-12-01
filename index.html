@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v29.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v29.png">
+<link rel="icon" href="icons/icon-192-v30.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v30.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
@@ -25,7 +25,7 @@
   .names button { border: 0; border-radius: 8px; background: var(--ok); color: var(--white); font: inherit; font-weight: 700; padding: 11px 6px; }
   .names button.all { background: var(--main); }
   .names button.me { background: #5b6875; }
-  .actbar { display: grid; grid-template-columns: 1.5fr 1fr 1.1fr; gap: 6px; }
+  .actbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .selbar #sel-del { margin-left: auto; text-decoration: none; border: 1px solid var(--rec); color: var(--rec); border-radius: 8px; padding: 3px 10px; font-weight: 700; }
   .selbar #sel-del:disabled { opacity: .35; }
   .selbar #sel-del + #sel-clear { margin-left: 4px; }
@@ -50,7 +50,10 @@
   header { flex: none; background: var(--main); color: var(--on-main); padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; }
   header h1 { font-size: 1.05rem; margin: 0; flex: none; }
   header h1 .ver { display: inline-block; background: #f5a623; color: #fff; border-radius: 999px; font-size: .7rem; padding: 0 8px; vertical-align: 2px; margin-left: 2px; }
-  .who { margin-left: auto; min-width: 0; max-width: 62%; background: rgba(255,255,255,.18); color: var(--on-main); border: 1px solid rgba(255,255,255,.5); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sync { margin-left: auto; flex: none; border: 1px solid rgba(255,255,255,.6); background: rgba(255,255,255,.15); color: #fff; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: .8rem; font-weight: 700; white-space: nowrap; }
+  .sync.wait, .sync.login, .sync.err { background: #f5a623; border-color: #f5a623; }
+  .sync.off { background: #5b6875; border-color: #5b6875; }
+  .who { min-width: 0; max-width: 40%; background: rgba(255,255,255,.18); color: var(--on-main); border: 1px solid rgba(255,255,255,.5); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* 「撮る」「過去の写真」の切り替え */
   .tabs { flex: none; display: flex; background: var(--white); border-bottom: 1px solid var(--line); }
@@ -226,7 +229,8 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版29</span></h1>
+    <h1>現場写真 <span class="ver">版30</span></h1>
+    <button id="sync" class="sync login" type="button" aria-label="ドライブと同期する">☁ 押して同期</button>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
   <nav class="tabs">
@@ -244,7 +248,7 @@
       </div>
       <!-- 受け取る（版24）：最初の画面からも受け取れるように -->
       <div class="recvrow">
-        <button id="recv-drive2" class="recv" type="button">☁ ドライブから受け取る</button>
+        <button id="recv-drive2" class="recv" type="button" hidden>☁ ドライブから受け取る</button>
         <label class="recv">📥 ファイルから受け取る<input id="recv-file2" type="file" multiple></label>
       </div>
       <div class="hint">撮る現場を選んでください。</div>
@@ -259,7 +263,7 @@
         <textarea id="site-note" placeholder="この現場のコメント（工事の内容・注意点など）"></textarea>
       </div>
       <div class="list" id="list">
-        <div class="empty" id="empty">下のボタンで写真を撮ってください。<br>何枚でも続けて撮れます。撮った写真は、すぐ携帯に保存されます。写真ごとのコメントは、あとからでも書けます。<br>コメントは、写真の横の「🎤 話す」を押すと、声で入れられます。</div>
+        <div class="empty" id="empty">下のボタンで写真を撮ってください。<br>何枚でも続けて撮れます。撮った写真は、すぐ携帯に保存され、電波があれば自動であなたの Google ドライブにも入ります。<br>写真ごとのコメントは、あとからでも書けます。</div>
       </div>
       <div class="photo-btns">
         <label>📷 写真を撮る<input id="camera" type="file" accept="image/*" capture="environment"></label>
@@ -276,11 +280,11 @@
       </div>
       <div class="filters">
         <button type="button" data-f="all" class="on">全部</button>
-        <button type="button" data-f="unsent">まだ送っていない</button>
+        <button type="button" data-f="unsent">未同期</button>
       </div>
       <!-- 受け取る（版21）：ドライブから全部／届いたファイルから -->
       <div class="recvrow">
-        <button id="recv-drive" class="recv" type="button">☁ ドライブから受け取る</button>
+        <button id="recv-drive" class="recv" type="button" hidden>☁ ドライブから受け取る</button>
         <label class="recv">📥 ファイルから受け取る<input id="recv-file" type="file" multiple></label>
       </div>
       <!-- 現場を開いたとき：現場名・現場のコメント（直せる） -->
@@ -297,7 +301,7 @@
       <div class="selbar"><span id="sel-count">現場を選んでください</span><span id="usage" class="usage"></span><button id="sel-del" type="button" disabled>🗑 消す</button><button id="sel-clear" type="button" hidden>選ぶのをやめる</button></div>
       <!-- 版22：ボタンは小さく横1列にして、写真を広く見せる -->
       <div class="actbar">
-        <button id="sel-send" class="btn ok" type="button" disabled>☁ ドライブへ送る</button>
+        <button id="sel-send" class="btn ok" type="button" disabled hidden>☁ ドライブへ送る</button>
         <button id="sel-pdf" class="btn sub" type="button" disabled>📄 報告書</button>
         <button id="sel-share" class="btn sub" type="button" disabled>📲 人に渡す</button>
       </div>
@@ -320,7 +324,7 @@
     <div class="vmeta" id="v-meta"></div>
     <textarea id="v-comment" placeholder="コメント（直せます）"></textarea>
     <div class="two">
-      <button id="v-select" class="btn ok" type="button">送る写真に選ぶ</button>
+      <button id="v-select" class="btn ok" type="button">この写真を選ぶ</button>
       <button id="v-del" class="btn sub danger" type="button">消す</button>
     </div>
   </div>
@@ -363,8 +367,8 @@
     <label for="employee">撮影者（社員名）</label>
     <p class="hint">報告書の「撮影者」に、この名前が載ります。</p>
     <input id="employee" autocomplete="name" placeholder="例）山田 太郎">
-    <p class="hint" style="margin-top:8px">撮った写真は、まずこの携帯（アプリの中）に保存されます。「過去の写真」で選んで「☁ ドライブへ送る」を押すと、ログインした Google アカウントのドライブの「現場写真（アプリ）」フォルダに入ります。事務所のパソコン版も、同じアカウントでログインすると見られます。はじめて送るときに Google のログイン画面が出るので、ログインして「Google ドライブ」の許可にチェックを入れてください。</p>
-    <p class="hint" style="margin-top:6px">注意：送っていない写真は、この携帯の中にしかありません。アプリ（ホーム画面のアイコン）を消したり、携帯をなくしたりすると、写真も消えます。大事な写真は早めに送ってください。</p>
+    <p class="hint" style="margin-top:8px">撮った写真は、まずこの携帯（アプリの中）に保存されます。撮った写真は、電波があれば<b>自動で</b>あなたの Google ドライブの「現場写真（アプリ）」フォルダに入ります（ほかの人には見えません）。コメントを直したり写真を消したりしても、ドライブに自動で反映されます。パソコン版に同じアカウントでログインすると、同じ写真が見られます。<br>上の「☁ 押して同期」が出たときは、押して Google にログインし、「Google ドライブ」の許可にチェックを入れてください（許可は約1時間で切れます）。</p>
+    <p class="hint" style="margin-top:6px">注意：「未同期」の写真は、まだこの携帯の中にしかありません。電波のある所で「☁ 押して同期」を押すと、ドライブに入ります。</p>
     <details id="relay-box" style="margin-top:10px">
       <summary style="font-weight:700">🔁 受け渡し（自動で受け取る）の設定</summary>
       <p class="hint">会社の「受け渡し係」につなぐと、「渡す」で相手を選ぶだけで、相手が現場フォトを開いたときに自動で届きます。管理者から届いた「設定用リンク」を、下の「受け渡し係のアドレス」欄に<b>そのまま貼り付けて</b>「登録する」を押せば設定できます。</p>
@@ -379,7 +383,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：29（過去の写真で現場ごと消すと、現場リストからも消える）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：30（自分の Google ドライブと自動で同期）</p>
   </section>
 </div>
 
@@ -402,8 +406,8 @@
   </section>
 </div>
 
-<script src="config.js?v=29"></script>
+<script src="config.js?v=30"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>

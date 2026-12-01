@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版29）
+/* 現場写真：画面の動き（版30）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -131,6 +131,7 @@
     var n = notes(); v = String(v || '').slice(0, 2000);
     if (v.trim()) n[site] = v; else delete n[site];
     store.set('site_notes', JSON.stringify(n));
+    markNote(site);
   }
   // 現場ごと消す（版29）：現場リストの名前と現場のコメントも消し、撮るときのリストに出さない
   function forgetSites(list) {
@@ -267,7 +268,7 @@
       var shot = r[1] || (fromCamera ? now() : (file.lastModified ? fmt(new Date(file.lastModified)) : now()));
       var data = shrink(img, MAX_PX, QUALITY);
       var rec = { id: newKey(), site: site, employee: store.get('employee'), shot: shot, created: now(), comment: '', thumb: shrink(img, THUMB_PX, 0.7), size: Math.round(data.length * 0.75), sentAt: '' };
-      return idb.addAll([{ data: data, rec: rec }]);
+      return idb.addAll([{ data: data, rec: rec }]).then(function () { scheduleSync(); });
     });
   }
   function addFiles(files, fromCamera) {
@@ -293,7 +294,7 @@
   function saveComment(r, v) {
     v = String(v || '').slice(0, 2000);
     if (v === (r.comment || '')) return Promise.resolve();
-    r.comment = v; return idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
+    r.comment = v; if (r.fileId) r.dirty = 1; scheduleSync(5000); return idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
   }
   function render() {
     var list = $('list');
@@ -305,15 +306,14 @@
       card.innerHTML = '<div class="left"><img alt=""><button class="del" type="button" aria-label="この写真を消す">🗑 消す</button></div><div class="body"><div class="meta"><b>' + (i + 1) + '枚目</b>　撮影日時：' + r.shot + '<span class="csent"></span></div>' +
         '<div class="cm"><textarea placeholder="コメント"></textarea></div></div>';
       card.querySelector('img').src = 'data:image/jpeg;base64,' + r.thumb;
-      if (r.sentAt) card.querySelector('.csent').textContent = '　✓ 送信済';
+      if (r.sentAt) card.querySelector('.csent').textContent = '　☁ 同期済';
       var ta = card.querySelector('textarea'); ta.value = r.comment || '';
       ta.addEventListener('input', function () { clearTimeout(cTimers[r.id]); cTimers[r.id] = setTimeout(function () { saveComment(r, ta.value); }, 500); });
       ['change', 'compositionend', 'blur'].forEach(function (ev) { ta.addEventListener(ev, function () { clearTimeout(cTimers[r.id]); saveComment(r, ta.value); }); });
       // 🎤 話す（版25）：聞き取った文字をコメント欄に入れて、すぐ保存
-      card.querySelector('.cm').appendChild(micButton(ta, function (v) { clearTimeout(cTimers[r.id]); return saveComment(r, v); }));
       card.querySelector('.del').onclick = function () {
-        if (!confirm((i + 1) + '枚目の写真' + (r.sentAt ? '' : '（まだ送っていません）') + 'を携帯から消しますか？元に戻せません。')) return;
-        idb.removeAll([r.id]).then(loadRecords).then(render);
+        if (!confirm((i + 1) + '枚目の写真を消しますか？' + (r.sentAt ? '\n携帯とドライブの両方から消えます（ドライブのゴミ箱に30日残ります）。' : '\nまだドライブに入っていないので、元に戻せません。'))) return;
+        queueDel([r]); idb.removeAll([r.id]).then(loadRecords).then(render);
       };
       list.appendChild(card);
     });
@@ -355,7 +355,7 @@
   var filter = 'all', sel = {}, shown = []; // shown：いま画面に並んでいる順（大きく見るときの前後に使う）
   function updateBadge() {
     var n = recs.filter(function (r) { return !r.sentAt; }).length, b = $('unsent-badge');
-    b.hidden = !n; b.textContent = '未送信 ' + n;
+    b.hidden = !n; b.textContent = '未同期 ' + n; if ($('sync') && !syncing && $('sync').className.indexOf('ok') >= 0) syncShow('ok');
   }
   function norm(s) { return String(s || '').normalize ? String(s || '').normalize('NFKC').toLowerCase() : String(s || '').toLowerCase(); }
   // 探す言葉をそろえる：「11/27」「11月27日」「2026/11/7」→「11-27」「2026-11-07」。「11月」→「11-」
@@ -385,8 +385,8 @@
     var days = all.map(function (r) { return r.shot.slice(0, 10); }).sort();
     var range = days[0] === days[days.length - 1] ? dayLabel(days[0]) : dayLabel(days[0]) + '〜' + dayLabel(days[days.length - 1]);
     var s = el('span', 'sinfo', all.length + '枚・' + range + '　');
-    if (sent) s.appendChild(el('span', 'gsent', sent === all.length ? '✓ 全部送信済' : '✓ 送信済 ' + sent + '枚・'));
-    if (sent < all.length) s.appendChild(el('span', 'unsent', '未送信 ' + (all.length - sent) + '枚'));
+    if (sent) s.appendChild(el('span', 'gsent', sent === all.length ? '☁ 全部同期済' : '☁ 同期済 ' + sent + '枚・'));
+    if (sent < all.length) s.appendChild(el('span', 'unsent', '未同期 ' + (all.length - sent) + '枚'));
     return s;
   }
   var openSite = ''; // 開いている現場（空なら現場の一覧）
@@ -461,8 +461,8 @@
         if (r.thumb) img.src = 'data:image/jpeg;base64,' + r.thumb;
         if (wide()) watchBig(img, r.id); // iPad：大きく並べるので、見えたら元の写真に入れかえる（ぼやけないように）
         pic.appendChild(img);
-        if (r.sentAt) pic.appendChild(el('div', 'sent', '✓ 送信済'));
-        var chk = el('button', 'chk', sel[r.id] ? '✓' : ''); chk.type = 'button'; chk.setAttribute('aria-label', '送る写真に選ぶ');
+        if (r.sentAt) pic.appendChild(el('div', 'sent', '☁ 同期済'));
+        var chk = el('button', 'chk', sel[r.id] ? '✓' : ''); chk.type = 'button'; chk.setAttribute('aria-label', 'この写真を選ぶ');
         chk.onclick = function (e) { e.stopPropagation(); if (sel[r.id]) delete sel[r.id]; else sel[r.id] = 1; renderPast(); };
         pic.appendChild(chk);
         th.appendChild(pic);
@@ -521,7 +521,7 @@
       var un = bySite(openSite).filter(function (r) { return !r.sentAt; }).length;
       $('sel-send').disabled = false;
       $('sel-send').textContent = un ? '☁ 全部ドライブへ' : '✓ 送信済';
-      $('sel-count').textContent = un ? '未送信 ' + un + '枚。○で選べば、その写真だけ' : '○で選べば、その写真だけ';
+      $('sel-count').textContent = un ? '未同期 ' + un + '枚。○で写真を選べます' : '○で写真を選べます';
     } else if (!sendingNow) $('sel-send').textContent = n ? '☁ ' + n + '枚ドライブへ' : '☁ ドライブへ送る';
     $('usage').hidden = $('usage').hidden || !!openSite; // 現場を開いているときは、容量の表示を出さない（1行に収める）
   }
@@ -549,7 +549,8 @@
     // 写真が全部消える現場は、現場ごと消す（版29）
     var whole = []; recs.forEach(function (r) { if (whole.indexOf(r.site) < 0 && recs.every(function (x) { return x.site !== r.site || sel[x.id]; })) whole.push(r.site); });
     var wmsg = whole.length ? '\n\n次の現場は写真が全部なくなるので、現場ごと消します（撮るときの現場リストにも出なくなり、現場のコメントも消えます）：\n・' + whole.join('\n・') : '';
-    if (!confirm('選んだ ' + ids.length + ' 枚を、この携帯から消します。元に戻せません。' + wmsg + (unsent ? '\n\n※ この中に、まだ送っていない写真が ' + unsent + ' 枚あります。消すと、どこにも残りません。' : '') + '\n\n消しますか？')) return;
+    if (!confirm('選んだ ' + ids.length + ' 枚を、携帯とドライブの両方から消します（ドライブのゴミ箱に30日残ります）。' + wmsg + (unsent ? '\n\n※ この中に、まだドライブに入っていない写真が ' + unsent + ' 枚あります。この写真は、どこにも残りません。' : '') + '\n\n消しますか？')) return;
+    queueDel(recs.filter(function (r) { return sel[r.id]; }));
     forgetSites(whole);
     removeRecords(ids).then(function () { show(ids.length + ' 枚を消しました。' + (whole.length ? '現場 ' + whole.length + ' か所も消しました。' : ''), 'good'); renderSiteList(); }, function () { show('消せませんでした。もう一度お試しください。', 'err'); });
   };
@@ -572,15 +573,15 @@
     $('v-comment').value = r.comment || '';
     var s = $('v-sent');
     s.className = 'vsent ' + (r.sentAt ? 'done' : 'not');
-    s.textContent = r.sentAt ? '✓ 送信済（' + shortDate(r.sentAt) + '）　送った後に直したコメントは、事務所には届きません' : 'まだ送っていません（この携帯の中だけにあります）';
-    $('v-select').textContent = sel[r.id] ? '✓ 選んでいます（外す）' : '送る写真に選ぶ';
+    s.textContent = r.sentAt ? '☁ ドライブに入っています。直したコメントも自動でドライブに入ります' : 'まだドライブに入っていません（電波のある所で、自動で入ります）';
+    $('v-select').textContent = sel[r.id] ? '✓ 選んでいます（外す）' : 'この写真を選ぶ';
   }
   function saveViewerComment() {
     clearTimeout(vTimer);
     var r = vRec(); if (!r) return;
     var v = $('v-comment').value.slice(0, 2000);
     if (v === (r.comment || '')) return;
-    r.comment = v; idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
+    r.comment = v; if (r.fileId) r.dirty = 1; scheduleSync(5000); idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
   }
   $('v-comment').addEventListener('input', function () { clearTimeout(vTimer); vTimer = setTimeout(saveViewerComment, 500); });
   $('v-comment').addEventListener('blur', saveViewerComment);
@@ -599,8 +600,8 @@
   $('v-select').onclick = function () { var r = vRec(); if (!r) return; if (sel[r.id]) delete sel[r.id]; else sel[r.id] = 1; showViewer(); };
   $('v-del').onclick = function () {
     var r = vRec(); if (!r) return;
-    if (!confirm('この写真を、この携帯から消します。元に戻せません。' + (r.sentAt ? '' : '\n\n※ まだ送っていない写真です。消すと、どこにも残りません。') + '\n\n消しますか？')) return;
-    idb.removeAll([r.id]).then(function () {
+    if (!confirm('この写真を、携帯とドライブの両方から消します（ドライブのゴミ箱に30日残ります）。' + (r.sentAt ? '' : '\n\n※ まだドライブに入っていない写真です。消すと、どこにも残りません。') + '\n\n消しますか？')) return;
+    queueDel([r]); idb.removeAll([r.id]).then(function () {
       delete sel[r.id];
       recs = recs.filter(function (x) { return x.id !== r.id; }); updateBadge();
       shown.splice(vIdx, 1);
@@ -695,7 +696,7 @@
           store.del('drive_folder'); // フォルダが消されていたら作り直す
           return folderId(tk).then(function (f2) { return upload(tk, f2, r); });
         });
-      }).then(function () { store.set('drive_ok', '1'); });
+      }).then(function (j) { store.set('drive_ok', '1'); return j; });
     });
   }
 
@@ -768,6 +769,135 @@
       }, 50);
     });
   }
+
+  // ---------- ドライブと自動で同期（版30：自分の Google ドライブが元） ----------
+  // 撮る・コメントを直す・消すと、電波があれば自動でドライブに反映する。
+  // 開いたとき・電波が戻ったときに、ドライブの変更（パソコン版で直したコメント・消した写真・足した写真）を携帯に入れる。
+  // ログインの許可は約1時間で切れる。切れているときは上の「☁ 押して同期」を押してもらう（iPhone は押したときしかログイン画面を開けない）
+  function jget(k, d) { try { return JSON.parse(store.get(k) || '') || d; } catch (e) { return d; } }
+  function delQueue() { return jget('del_queue', []); }
+  function noteDirty() { return jget('note_dirty', []); }
+  function markNote(site) { var l = noteDirty(); if (l.indexOf(site) < 0) { l.push(site); store.set('note_dirty', JSON.stringify(l)); } scheduleSync(4000); }
+  // 携帯で消した写真：ドライブにあるものは、次の同期でドライブのゴミ箱へ（30日は戻せる）
+  function queueDel(list) {
+    var q = delQueue(); list.forEach(function (r) { if (r && (r.fileId || r.sentAt) && q.indexOf(r.id) < 0) q.push(r.id); });
+    store.set('del_queue', JSON.stringify(q)); scheduleSync();
+  }
+  function seq(list, fn) { return list.reduce(function (p, x, i) { return p.then(function () { return fn(x, i); }); }, Promise.resolve()); }
+  function descOf(r) { return JSON.stringify({ id: r.id, site: r.site, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment || '', note: noteOf(r.site) }); }
+  function patchFile(tk, id, body) {
+    return api('https://www.googleapis.com/drive/v3/files/' + id + '?fields=id', { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .catch(function (e) { if (e.status === 404) return null; throw e; });
+  }
+  var syncing = false, syncAgain = false, syncTimer = null;
+  function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(function () { syncNow(false); }, ms == null ? 2500 : ms); }
+  function syncShow(state, text) {
+    var b = $('sync'), n = (recs || []).filter(function (r) { return !r.sentAt; }).length;
+    b.className = 'sync ' + state + (state === 'ok' && n ? ' wait' : '');
+    b.textContent = text || (state === 'run' ? '☁ 同期中' : state === 'off' ? '📵 電波なし' : state === 'login' ? '☁ 押して同期' : state === 'err' ? '⚠ 押して同期' : n ? '☁ 未同期 ' + n : '☁ 同期済');
+  }
+  function syncNow(interactive) {
+    if (syncing) { syncAgain = true; return; }
+    if (!store.get('employee')) return;
+    if (navigator.onLine === false) { syncShow('off'); if (interactive) show('電波がありません。写真は携帯にためておき、電波が戻ったら自動でドライブに入れます。', 'info'); return; }
+    if (!hasToken() && !interactive) { syncShow('login'); return; }
+    syncing = true; syncShow('run');
+    var tk, byRid = {}, patched = {}, st = { up: 0, down: 0, del: 0, gone: 0, fix: 0 }, changed = false, warn = '';
+    getToken().then(function (t) { tk = t; return driveList(tk); }).then(function (files) {
+      files.forEach(function (f) {
+        var rid = f.appProperties && f.appProperties.rid;
+        if (!rid) { try { rid = JSON.parse(f.description || '{}').id; } catch (e) {} }
+        if (rid) byRid[rid] = f;
+      });
+      // 1. 携帯で消した写真 → ドライブのゴミ箱へ
+      var q = delQueue();
+      return seq(q, function (rid) {
+        var f = byRid[rid]; if (!f) return;
+        return patchFile(tk, f.id, { trashed: true }).then(function () { delete byRid[rid]; st.del++; });
+      }).then(function () { store.set('del_queue', JSON.stringify(delQueue().filter(function (x) { return q.indexOf(x) < 0; }))); });
+    }).then(function () {
+      // 2. まだドライブにない写真 → 送る（もう入っていれば、つなぐだけ）
+      return seq(recs.filter(function (r) { return !r.fileId; }), function (r) {
+        var f = byRid[r.id];
+        if (f) { r.fileId = f.id; r.sentAt = r.sentAt || now(); return idb.putRecord(r); }
+        if (r.sentAt) return; // 版29までに送って、ドライブから消えた写真は送り直さない
+        syncShow('run', '☁ 送信 ' + (st.up + 1));
+        return idb.getPhoto(r.id).then(function (data) {
+          if (!data) return;
+          return sendOne({ id: r.id, site: r.site, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment, photo: data }).then(function (j) {
+            if (!j || !j.id) throw new Error('ドライブに送れませんでした。');
+            r.fileId = j.id; r.sentAt = now(); delete r.dirty; patched[r.id] = 1; st.up++;
+            byRid[r.id] = { id: j.id }; // 今送った写真は、さっきの一覧にない。消されたと見なさないように足す
+            return idb.putRecord(r);
+          });
+        });
+      });
+    }).then(function () {
+      // 3. 直したコメント・現場のコメント → ドライブへ
+      var nd = noteDirty();
+      return seq(recs.filter(function (r) { return r.fileId && !patched[r.id] && (r.dirty || nd.indexOf(r.site) >= 0); }), function (r) {
+        return patchFile(tk, r.fileId, { description: descOf(r) }).then(function () { delete r.dirty; patched[r.id] = 1; st.fix++; return idb.putRecord(r); });
+      }).then(function () { store.set('note_dirty', JSON.stringify(noteDirty().filter(function (s) { return nd.indexOf(s) < 0; }))); });
+    }).then(function () {
+      // 4. ドライブの変更を携帯へ
+      var have = {}, gone = [], ups = [], linked = 0;
+      recs.forEach(function (r) {
+        have[r.id] = 1; if (!r.fileId) return; linked++;
+        var f = byRid[r.id];
+        if (!f) { gone.push(r.id); return; }
+        if (patched[r.id] || r.dirty || !f.description) return;
+        var d = {}; try { d = JSON.parse(f.description); } catch (e) { return; }
+        if (typeof d.comment === 'string' && d.comment !== (r.comment || '')) { r.comment = d.comment.slice(0, 2000); ups.push(r); }
+      });
+      // 別のアカウントでログインしたときなどに、携帯の写真をまとめて消さないための歯止め
+      if (gone.length > 5 && gone.length > linked / 2) { warn = 'ドライブから写真 ' + gone.length + ' 枚が見つかりません。いつもと違う Google アカウントでログインしていませんか？（携帯の写真は消していません）'; gone = []; }
+      var dq = delQueue(), todo = [];
+      Object.keys(byRid).forEach(function (rid) { if (!have[rid] && dq.indexOf(rid) < 0) todo.push(byRid[rid]); });
+      return seq(ups, function (r) { st.fix++; changed = true; return idb.putRecord(r); })
+        .then(function () { if (gone.length) { st.gone = gone.length; changed = true; gone.forEach(function (id) { delete sel[id]; }); return idb.removeAll(gone); } })
+        .then(function () {
+          if (!todo.length) return;
+          var items = [], nts = {}, mineNotes = notes();
+          return seq(todo, function (f, i) {
+            syncShow('run', '☁ 受信 ' + (i + 1) + '/' + todo.length);
+            var d = {}; try { d = JSON.parse(f.description || '{}'); } catch (e) {}
+            d.id = d.id || (f.appProperties && f.appProperties.rid);
+            return fetch('https://www.googleapis.com/drive/v3/files/' + f.id + '?alt=media', { headers: { 'Authorization': 'Bearer ' + tk } })
+              .then(function (res) { if (!res.ok) throw new Error(res.status); return res.arrayBuffer(); })
+              .then(function (buf) { d.photo = b64of(buf); items.push(d); if (d.note && d.site && !mineNotes[d.site] && !nts[d.site]) nts[d.site] = d.note; }, function () {});
+          }).then(function () {
+            return takeIn(items, {}, '', now(), have);
+          }).then(function (r) {
+            st.down = r.fresh; if (r.fresh) changed = true;
+            // 現場のコメント：携帯になければ入れる（ドライブへ送り返さない）
+            var n = notes(); Object.keys(nts).forEach(function (s) { if (!n[s]) n[s] = nts[s]; }); store.set('site_notes', JSON.stringify(n));
+            return idb.allRecords().then(function (l) { return seq(l.filter(function (x) { return !x.fileId && byRid[x.id]; }), function (x) { x.fileId = byRid[x.id].id; return idb.putRecord(x); }); });
+          });
+        });
+    }).then(function () { return null; }, function (e) { return e || new Error('同期できませんでした。'); }).then(function (err) {
+      syncing = false;
+      var after = changed ? loadRecords().then(function () { if (!$('v-past').hidden) renderPast(); else if (curSite && !document.activeElement.matches('textarea')) render(); }) : Promise.resolve();
+      return after.then(function () {
+        store.set('synced_at', now());
+        if (err) {
+          if (err.offline) syncShow('off'); else if (!hasToken()) syncShow('login'); else syncShow('err');
+          if (interactive || !err.offline) show('ドライブと同期できませんでした。' + (err.message || '') + '（写真は携帯に残っています）', 'err');
+        } else {
+          syncShow('ok'); updateBadge();
+          if (warn) show(warn, 'err');
+          else if (interactive || st.down || st.gone) {
+            var parts = []; if (st.up) parts.push('送った ' + st.up + '枚'); if (st.down) parts.push('ドライブから入れた ' + st.down + '枚'); if (st.gone) parts.push('ドライブで消されていた ' + st.gone + '枚を携帯からも消しました'); if (st.del) parts.push('ドライブのゴミ箱へ ' + st.del + '枚'); if (st.fix) parts.push('コメントの更新 ' + st.fix + '件');
+            show('ドライブと同期しました。' + (parts.length ? parts.join('、') + '。' : '変わったところはありません。'), 'good');
+          }
+        }
+        if (syncAgain) { syncAgain = false; scheduleSync(1000); }
+      });
+    });
+  }
+  $('sync').onclick = function () { clearTimeout(syncTimer); syncNow(true); };
+  window.addEventListener('online', function () { scheduleSync(1000); });
+  window.addEventListener('offline', function () { syncShow('off'); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') scheduleSync(800); });
 
   // ---------- ほかの人に渡す（LINE・AirDrop） ----------
   // 選んだ写真とコメントを1つのファイル（中身は JSON の文字。Android の共有で渡せるように .txt）にまとめる。
@@ -1111,7 +1241,7 @@
       var list = fresh.map(function (x, i) {
         return { data: x.photo, rec: { id: String(x.id), site: String(x.site || '現場名なし'), employee: String(x.employee || ''), shot: String(x.shot || ''), created: String(x.created || ''), comment: String(x.comment || '').slice(0, 2000), thumb: thumbs[i], size: Math.round(x.photo.length * 0.75), sentAt: sentAt || '', from: String(from || ''), receivedAt: got } };
       });
-      return list.length ? idb.addAll(list) : null;
+      return list.length ? idb.addAll(list).then(function () { if (!sentAt) scheduleSync(); }) : null;
     }).then(function () {
       // 現場のコメント：こちらになければそのまま入れる。違うコメントがあれば、下に足す
       Object.keys(notesIn || {}).forEach(function (s) {
@@ -1253,6 +1383,7 @@
     // 🎤 のあとで読み直したときは、同じスクロール位置に戻す（版25）
     try { var ms = sessionStorage.getItem('mic_scroll'); if (ms !== null) { sessionStorage.removeItem('mic_scroll'); if (curSite) $('list').scrollTop = Number(ms) || 0; } } catch (e) {}
     relayPull(true); // 自分あての写真があれば、自動で受け取る（版23）
+    syncShow(hasToken() ? 'ok' : 'login'); scheduleSync(800); // ドライブと同期（版30）
   });
 
   // ---------- ホーム画面に追加 ----------
