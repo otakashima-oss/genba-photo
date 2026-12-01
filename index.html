@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v31.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v31.png">
+<link rel="icon" href="icons/icon-192-v32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v32.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
@@ -171,6 +171,18 @@
 
   .msg { position: fixed; left: 50%; transform: translateX(-50%); top: calc(3px + env(safe-area-inset-top)); width: calc(100% - 16px); max-width: 544px; z-index: 50; border-radius: 8px; padding: 6px 34px 6px 10px; font-size: .85rem; line-height: 1.4; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   .msg.show { display: block; }
+  /* 友だち・現場名がぶつかったとき（版32） */
+  .frrow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .frrow b { font-size: 1rem; }
+  .frrow .hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .frdel { border: 1px solid var(--rec); background: var(--white); color: var(--rec); border-radius: 8px; font: inherit; font-size: .8rem; padding: 3px 10px; }
+  .frbox { margin-top: 10px; text-align: center; }
+  #fr-qr img { width: 240px; height: 240px; image-rendering: pixelated; }
+  #fr-video { width: 100%; max-height: 50vh; background: #000; border-radius: 8px; }
+  .clash { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; }
+  .clash .copt { display: flex; gap: 8px; align-items: center; font-weight: 400; font-size: .95rem; margin: 8px 0 4px; }
+  .clash .copt input { width: auto; }
+  .clash .cname { margin-left: 26px; width: calc(100% - 26px); }
   .msg::after { content: '✕'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); opacity: .6; } /* 押すと消える（版28） */
   .msg.err { background: #fdecea; border: 1px solid #e6a39b; color: #8a2a20; }
   .msg.good { background: #e8f6ec; border: 1px solid #8fcea2; color: #1c5a30; }
@@ -229,7 +241,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版31</span></h1>
+    <h1>現場写真 <span class="ver">版32</span></h1>
     <button id="sync" class="sync login" type="button" aria-label="ドライブと同期する">☁ 押して同期</button>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
@@ -349,8 +361,10 @@
     <h2 id="share-title">📲 人に渡す</h2>
     <p id="share-info" class="hint" style="font-size:.95rem;color:var(--text)"></p>
     <div id="relay-to" hidden>
-      <p class="hint" style="margin-top:8px;color:var(--text)"><b>相手を選ぶ</b>と、相手が現場フォトを開いたときに自動で届きます（ファイルを選ぶ必要はありません）。</p>
+      <p class="hint" style="margin-top:8px;color:var(--text)"><b>友だちの名前を押す</b>と、相手が現場フォトを開いたときに自動で届きます。</p>
+      <p id="relay-none" class="hint" hidden>まだ友だちがいません。下の「👥 友だちを追加」から登録してください。</p>
       <div id="relay-names" class="names"></div>
+      <button id="share-friends" class="btn sub" type="button" style="margin-top:8px">👥 友だちを追加・見る</button>
       <p class="hint" style="margin-top:10px;border-top:1px dashed var(--line);padding-top:8px">または、ファイルで渡す：</p>
     </div>
     <p class="hint" style="margin-top:8px">下のボタンで共有の画面が開きます。<b>AirDrop</b>（近くの iPhone・iPad に直接送る機能）か <b>LINE</b> を選んで送ってください。写真とコメントは1つのファイルにまとまって届きます。</p>
@@ -370,8 +384,8 @@
     <p class="hint" style="margin-top:8px">撮った写真は、まずこの携帯（アプリの中）に保存されます。撮った写真は、電波があれば<b>自動で</b>あなたの Google ドライブの「現場写真（アプリ）」フォルダに入ります（ほかの人には見えません）。コメントを直したり写真を消したりしても、ドライブに自動で反映されます。パソコン版に同じアカウントでログインすると、同じ写真が見られます。<br>上の「☁ 押して同期」が出たときは、押して Google にログインし、「Google ドライブ」の許可にチェックを入れてください（許可は約1時間で切れます）。</p>
     <p class="hint" style="margin-top:6px">注意：「未同期」の写真は、まだこの携帯の中にしかありません。電波のある所で「☁ 押して同期」を押すと、ドライブに入ります。</p>
     <details id="relay-box" style="margin-top:10px">
-      <summary style="font-weight:700">🔁 受け渡し（自動で受け取る）の設定</summary>
-      <p class="hint">会社の「受け渡し係」につなぐと、「渡す」で相手を選ぶだけで、相手が現場フォトを開いたときに自動で届きます。管理者から届いた「設定用リンク」を、下の「受け渡し係のアドレス」欄に<b>そのまま貼り付けて</b>「登録する」を押せば設定できます。</p>
+      <summary style="font-weight:700">🔁 受け渡し係（友だちに写真を渡す）の設定</summary>
+      <p class="hint">会社の「受け渡し係」につなぐと、友だちに写真を渡せます。管理者から届いた「設定用リンク」を、下の「受け渡し係のアドレス」欄に<b>そのまま貼り付けて</b>「登録する」を押せば設定できます。</p>
       <label for="relay-url">受け渡し係のアドレス</label>
       <input id="relay-url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
       <label for="relay-key" style="margin-top:6px">合言葉</label>
@@ -380,10 +394,46 @@
       <button id="relay-test" class="btn sub" type="button">つながるか確かめる</button>
       <button id="relay-link" class="btn sub" type="button">ほかの人用の設定用リンクを作る</button>
     </details>
+    <button id="open-friends" class="btn sub" type="button">👥 友だち（写真を渡す相手）</button>
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：31（同期は後から直したほうを残す。消したほうを優先）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：32（友だち登録・現場名がぶつかったときに選ぶ）</p>
+  </section>
+</div>
+
+<!-- 👥 友だち（版32）：QR・招待リンクで登録。登録した友だちにだけ写真を渡せる -->
+<div id="friends" class="overlay" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="fr-title">
+    <h2 id="fr-title">👥 友だち（写真を渡す相手）</h2>
+    <p id="fr-state" class="hint" style="color:var(--text)"></p>
+    <div id="fr-list" class="frlist"></div>
+    <div class="two" style="margin-top:10px">
+      <button id="fr-myqr" class="btn sub" type="button" style="margin:0;flex:1">👤 私の QR を出す</button>
+      <button id="fr-scan" class="btn" type="button" style="margin:0;flex:1">📷 相手の QR を読む</button>
+    </div>
+    <div id="fr-qrbox" class="frbox" hidden>
+      <div id="fr-qr"></div>
+      <p class="hint">記号：<b id="fr-qrcode"></b>（7日間使えます）</p>
+      <button id="fr-copy" class="btn sub" type="button">🔗 招待リンクをコピー（離れた相手に LINE などで送る）</button>
+    </div>
+    <div id="fr-scanbox" class="frbox" hidden>
+      <video id="fr-video" playsinline muted></video>
+      <label class="btn sub" style="text-align:center">🖼 写真で読む<input id="fr-photo" type="file" accept="image/*" capture="environment" hidden></label>
+    </div>
+    <label for="fr-code">届いた招待リンクを貼り付けて追加</label>
+    <div class="newsite"><input id="fr-code" autocomplete="off" placeholder="招待リンクを貼り付け"><button id="fr-add" type="button">追加</button></div>
+    <button id="fr-close" class="btn sub" type="button">閉じる</button>
+  </section>
+</div>
+
+<!-- 受け取った現場名が、自分の現場とぶつかったとき（版32） -->
+<div id="clash" class="overlay" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="clash-title">
+    <h2 id="clash-title">同じ名前の現場があります</h2>
+    <p class="hint" style="color:var(--text)">届いた写真の現場名が、あなたの現場と同じです。どうするか選んでください（同じ人の同じ現場は、次からは同じようにします）。</p>
+    <div id="clash-list"></div>
+    <button id="clash-go" class="btn" type="button">決定して受け取る</button>
   </section>
 </div>
 
@@ -406,8 +456,8 @@
   </section>
 </div>
 
-<script src="config.js?v=31"></script>
+<script src="config.js?v=32"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>
