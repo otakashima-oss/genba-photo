@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1f5fa8">
-<title>現場写真</title>
+<title>現場クン</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v35.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v35.png">
+<link rel="icon" href="icons/icon-192-v36.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v36.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="現場写真">
+<meta name="apple-mobile-web-app-title" content="現場クン">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
   /* 版23：現場の行（○で選ぶ・横に写真を並べる） */
@@ -242,7 +242,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版35</span></h1>
+    <h1>現場クン <span class="ver">版36</span></h1>
     <button id="sync" class="sync login" type="button" aria-label="ドライブと同期する">☁ 押して同期</button>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
@@ -362,14 +362,14 @@
     <h2 id="share-title">📲 人に渡す</h2>
     <p id="share-info" class="hint" style="font-size:.95rem;color:var(--text)"></p>
     <div id="relay-to" hidden>
-      <p class="hint" style="margin-top:8px;color:var(--text)"><b>友だちの名前を押す</b>と、相手が現場フォトを開いたときに自動で届きます。</p>
+      <p class="hint" style="margin-top:8px;color:var(--text)"><b>友だちの名前を押す</b>と、相手が現場クンを開いたときに自動で届きます。</p>
       <p id="relay-none" class="hint" hidden>まだ友だちがいません。下の「👥 友だちを追加」から登録してください。</p>
       <div id="relay-names" class="names"></div>
       <button id="share-friends" class="btn sub" type="button" style="margin-top:8px">👥 友だちを追加・見る</button>
       <p class="hint" style="margin-top:10px;border-top:1px dashed var(--line);padding-top:8px">または、ファイルで渡す：</p>
     </div>
     <p class="hint" style="margin-top:8px">下のボタンで共有の画面が開きます。<b>AirDrop</b>（近くの iPhone・iPad に直接送る機能）か <b>LINE</b> を選んで送ってください。写真とコメントは1つのファイルにまとまって届きます。</p>
-    <p id="share-filehelp" class="hint" style="margin-top:6px"><b>受け取る側（iPhone・iPad）</b>：AirDrop で届いたファイルは「ファイル」アプリの「ダウンロード」に入ります。現場写真の「過去の写真」→「📥 ファイルから受け取る」を押し、出てきた画面で「ダウンロード」フォルダを開いて選ぶと、写真・写真のコメント・現場のコメントが入ります。<br><b>LINE で受け取ったとき</b>：ファイルを「ファイル」アプリに保存してから、同じように「📥 ファイルから受け取る」で選びます。LINE のファイルは日にちがたつと開けなくなるので、早めに読み込んでください。</p>
+    <p id="share-filehelp" class="hint" style="margin-top:6px"><b>受け取る側（iPhone・iPad）</b>：AirDrop で届いたファイルは「ファイル」アプリの「ダウンロード」に入ります。現場クンの「過去の写真」→「📥 ファイルから受け取る」を押し、出てきた画面で「ダウンロード」フォルダを開いて選ぶと、写真・写真のコメント・現場のコメントが入ります。<br><b>LINE で受け取ったとき</b>：ファイルを「ファイル」アプリに保存してから、同じように「📥 ファイルから受け取る」で選びます。LINE のファイルは日にちがたつと開けなくなるので、早めに読み込んでください。</p>
     <button id="share-go" class="btn sub" type="button" style="margin-top:12px">ファイルで渡す（AirDrop・LINE）</button>
     <a id="share-dl" class="btn sub" style="text-align:center;text-decoration:none;margin-top:8px" hidden>ファイルを保存する（共有が使えない機種）</a>
     <button id="share-close" class="btn sub" type="button">閉じる</button>
@@ -382,7 +382,7 @@
     <label for="employee">撮影者（社員名）</label>
     <p class="hint">報告書の「撮影者」に、この名前が載ります。</p>
     <input id="employee" autocomplete="name" placeholder="例）山田 太郎">
-    <p class="hint" style="margin-top:8px">撮った写真は、まずこの携帯（アプリの中）に保存されます。撮った写真は、電波があれば<b>自動で</b>あなたの Google ドライブの「現場写真（アプリ）」フォルダに入ります（ほかの人には見えません）。コメントを直したり写真を消したりしても、ドライブに自動で反映されます。パソコン版に同じアカウントでログインすると、同じ写真が見られます。<br>上の「☁ 押して同期」が出たときは、押して Google にログインし、「Google ドライブ」の許可にチェックを入れてください（許可は約1時間で切れます）。</p>
+    <p class="hint" style="margin-top:8px">撮った写真は、まずこの携帯（アプリの中）に保存されます。撮った写真は、電波があれば<b>自動で</b>あなたの Google ドライブの「現場クン（アプリ）」フォルダに入ります（ほかの人には見えません）。コメントを直したり写真を消したりしても、ドライブに自動で反映されます。パソコン版に同じアカウントでログインすると、同じ写真が見られます。<br>上の「☁ 押して同期」が出たときは、押して Google にログインし、「Google ドライブ」の許可にチェックを入れてください（許可は約1時間で切れます）。</p>
     <p class="hint" style="margin-top:6px">注意：「未同期」の写真は、まだこの携帯の中にしかありません。電波のある所で「☁ 押して同期」を押すと、ドライブに入ります。</p>
     <details id="relay-box" style="margin-top:10px" hidden>
       <summary style="font-weight:700">🔁 受け渡し係（友だちに写真を渡す）の設定</summary>
@@ -399,7 +399,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：35（パソコン版の写真を大きく・写真台帳は1ページ4枚）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：36（名前を「現場クン」に。Google の設定を現場クン専用に）</p>
   </section>
 </div>
 
@@ -445,7 +445,7 @@
     <ol id="install-ios" hidden>
       <li><b>iPhone</b>：Safari の下にある <b>共有ボタン</b>（四角から上向きの矢印）を押す</li>
       <li><b>「ホーム画面に追加」</b>を押す</li>
-      <li>右上の<b>「追加」</b>を押す → ホーム画面に「現場写真」のアイコンができます</li>
+      <li>右上の<b>「追加」</b>を押す → ホーム画面に「現場クン」のアイコンができます</li>
     </ol>
     <ol id="install-android" hidden>
       <li><b>Android</b>：Chrome の右上の <b>︙（メニュー）</b>を押す</li>
@@ -457,8 +457,8 @@
   </section>
 </div>
 
-<script src="config.js?v=35"></script>
+<script src="config.js?v=36"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="app.js?v=35"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>

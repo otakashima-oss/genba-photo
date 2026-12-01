@@ -1,4 +1,4 @@
-/* 現場写真：事務所の画面（取り込み・報告書）。ブラウザ（Edge・Chrome）だけで動く。サーバー・AI は使わない
+/* 現場クン：事務所の画面（取り込み・報告書）。ブラウザ（Edge・Chrome）だけで動く。サーバー・AI は使わない
    1. Google にログイン（drive.file：このアプリが作ったファイルだけを扱える）
    2. 保存先のフォルダを選ぶ（File System Access API。ファイルサーバーのネットワークドライブも可）。選んだフォルダは IndexedDB に覚える
    3. ドライブの写真（appProperties.genba = 'v1'）を取り込む：<保存先>\<現場名>\ に写真と 記録.json。取り込んだらドライブの写真をゴミ箱へ
@@ -245,7 +245,7 @@
     busy(true);
     var R;
     loadReport().then(function (r) { R = r; return loadScript(EXCELJS); }).then(function () {
-      var wb = new ExcelJS.Workbook(); wb.creator = '現場写真アプリ';
+      var wb = new ExcelJS.Workbook(); wb.creator = '現場クンアプリ';
       var ws = wb.addWorksheet('工事写真報告書', {
         pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
         headerFooter: { oddFooter: '&C&P / &N ページ' }, views: [{ showGridLines: false }]

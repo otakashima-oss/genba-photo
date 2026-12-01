@@ -1,5 +1,5 @@
-/* 現場写真 パソコン版（版31）
-   - Google ドライブの「現場写真（アプリ）」フォルダの中に、現場ごとのフォルダを作って写真を分ける（携帯は今までどおり、この親フォルダに送る）
+/* 現場クン パソコン版（版31）
+   - Google ドライブの「現場クン（アプリ）」フォルダの中に、現場ごとのフォルダを作って写真を分ける（携帯は今までどおり、この親フォルダに送る）
    - 携帯の「ドライブ受取」は appProperties（genba=v1）で探すので、フォルダを分けても受け取れる
    - 現場の一覧・写真・コメントの直し・現場のコメント・選ぶ・保存・消す・新しい現場・パソコンから写真を追加
    - 書類：工事写真台帳・提案書・作業指示書（印刷の画面から、印刷か PDF 保存）。入力した内容は、現場のフォルダの「現場の情報.json」に保存
@@ -8,7 +8,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var DRIVE = 'https://www.googleapis.com/auth/drive.file';
   var SCOPE = DRIVE + ' email';
-  var ROOT_NAME = '現場写真（アプリ）';
+  var ROOT_NAME = '現場クン（アプリ）';
   var FOLDER_MIME = 'application/vnd.google-apps.folder';
   var INFO_NAME = '現場の情報.json';
   var COMPANY = '髙嶋電気工事株式会社';
@@ -18,6 +18,13 @@
     set: function (k, v) { try { localStorage.setItem('pc_' + k, JSON.stringify(v)); } catch (e) {} },
     del: function (k) { try { localStorage.removeItem('pc_' + k); } catch (e) {} }
   };
+  // Google Cloud のプロジェクト（クライアント ID）が変わったら、前のログイン（前のプロジェクトの許可）を捨てる（版36）
+  (function () {
+    var cid = window.GOOGLE_CLIENT_ID || '', prev = store.get('cid') || (store.get('ok') || store.get('token') ? '363839598685-k1f388ic9e3m2e4u53vtr3edsdpmmrmt.apps.googleusercontent.com' : '');
+    if (!cid) return;
+    store.set('cid', cid);
+    if (prev && prev !== cid) { store.del('token'); store.del('ok'); }
+  })();
 
   // ---------- 小さな道具 ----------
   var msgTimer;

@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版34）
+/* 現場クン：画面の動き（版34）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -6,7 +6,7 @@
    4. 「アプリに保存」：携帯の中（IndexedDB）に保存する。ここでは送らない
    過去の写真：
    5. 現場名・コメント・日付で探す。現場ごとに並べ、押すと大きく表示（コメントも直せる）
-   6. 送る写真を選んで「ドライブへ送る」：本人の Google ドライブの「現場写真（アプリ）」フォルダに保存（Drive API、drive.file）
+   6. 送る写真を選んで「ドライブへ送る」：本人の Google ドライブの「現場クン（アプリ）」フォルダに保存（Drive API、drive.file）
       現場名・撮影者・撮影日時・コメントは、ファイルの説明（description）に JSON で入れる
    7. 送ったあと「携帯から消しますか？」と聞く。消さない写真は「✓ 送信済」と表示して残す
    事務所の画面（office.html）が、ドライブから指定のフォルダに取り込み、報告書を作る。
@@ -16,12 +16,26 @@
   var MAX_SEC = 90, MAX_PX = 1600, QUALITY = 0.82, THUMB_PX = 480;
   var DRIVE = 'https://www.googleapis.com/auth/drive.file'; // このアプリが作ったファイルだけを扱える許可
   var SCOPE = DRIVE + ' email';
-  var FOLDER = '現場写真（アプリ）';
+  var FOLDER = '現場クン（アプリ）';
   var store = {
     get: function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
     del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
   };
+  // Google Cloud のプロジェクト（クライアント ID）が変わったら、ドライブとの対応を白紙に戻す（版36）。
+  // 新しいプロジェクトからは前のプロジェクトで作ったファイルが見えないので、そのままだと「ドライブで消された」と取り違えて携帯の写真を消してしまう。
+  // 携帯の写真・コメント・現場のコメントは消さず、次の同期で新しいドライブに入れ直す。友だち（郵便受け・鍵）は作り直しになる
+  (function () {
+    var cid = window.GOOGLE_CLIENT_ID || '', OLD = '363839598685-k1f388ic9e3m2e4u53vtr3edsdpmmrmt.apps.googleusercontent.com';
+    var prev = store.get('client_id') || (store.get('drive_folder') || store.get('drive_ok') || store.get('mb_me') ? OLD : '');
+    if (!cid) return;
+    store.set('client_id', cid);
+    if (!prev || prev === cid) return;
+    ['drive_token', 'drive_folder', 'drive_ok', 'info_seen', 'del_queue', 'site_del', 'mb_me', 'mb_taken', 'mb_dirty', 'synced_at'].forEach(store.del);
+    var n = {}; try { n = JSON.parse(store.get('site_notes') || '{}'); } catch (e) {}
+    store.set('note_dirty', JSON.stringify(Object.keys(n).filter(function (s) { return n[s]; })));
+    store.set('client_reset', '1');
+  })();
 
   // ---------- お知らせ ----------
   var msgTimer = null;
@@ -807,6 +821,13 @@
       });
     });
   }
+  // プロジェクトが変わったあとの最初の同期：写真とドライブのファイルの対応（fileId）と送信済みの印（sentAt）を外す → 新しいドライブへ入れ直す（版36）
+  function resetLinks() {
+    if (!store.get('client_reset')) return Promise.resolve();
+    return idb.allRecords().then(function (l) {
+      return seq(l.filter(function (r) { return r.fileId || r.dirty || r.sentAt; }), function (r) { delete r.fileId; delete r.dirty; delete r.sentAt; return idb.putRecord(r); });
+    }).then(function () { store.del('client_reset'); return loadRecords(); });
+  }
   function seq(list, fn) { return list.reduce(function (p, x, i) { return p.then(function () { return fn(x, i); }); }, Promise.resolve()); }
   function descOf(r) { return JSON.stringify({ id: r.id, site: r.site, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment || '', commentAt: r.commentAt || 0, note: noteOf(r.site) }); }
   function patchFile(tk, id, body) {
@@ -829,6 +850,8 @@
     var tk, byRid = {}, patched = {}, st = { up: 0, down: 0, del: 0, gone: 0, fix: 0 }, changed = false, warn = '', folderBySite = {}, infoBySite = {};
     getToken().then(function (t) {
       tk = t;
+      return resetLinks();
+    }).then(function () {
       return Promise.all([driveList(tk), listQ(tk, "appProperties has { key='genbaSite' and value='1' } and trashed=false", 'id,name,description'), listQ(tk, "appProperties has { key='genbaInfo' and value='1' } and trashed=false", 'id,parents,modifiedTime')]);
     }).then(function (all) {
       var files = all[0], fsite = {};
@@ -982,7 +1005,7 @@
   function shareName(list) {
     var ss = []; list.forEach(function (r) { if (ss.indexOf(r.site) < 0) ss.push(r.site); });
     var d = new Date();
-    return '現場写真_' + (ss.length === 1 ? safeName(ss[0]).slice(0, 20) : '複数の現場') + '_' + list.length + '枚_' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.txt';
+    return '現場クン_' + (ss.length === 1 ? safeName(ss[0]).slice(0, 20) : '複数の現場') + '_' + list.length + '枚_' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.txt';
   }
   // ほかの人に渡すボタン：写真を選んでいればその写真だけ。現場を開いて何も選んでいなければ、その現場の写真を全部（版17）
   $('sel-share').onclick = function () {
@@ -1310,7 +1333,7 @@
       });
     }).then(function () { return outboxAdd(token, entries); }).then(function () {
       sel = {}; renderPast();
-      show(label + ' に ' + items.length + '枚 渡しました。相手が現場フォトを開くと、自動で入ります（' + MB_DAYS + '日間）。', 'good');
+      show(label + ' に ' + items.length + '枚 渡しました。相手が現場クンを開くと、自動で入ります（' + MB_DAYS + '日間）。', 'good');
     }, function (e) {
       show(e.message + '（もう一度「📲 人に渡す」を押してください）', 'err');
     });
@@ -1617,7 +1640,7 @@
         });
       });
     }).then(function () {
-      if (!tot && !dup && bad) return show(bad === 1 ? 'このファイルは、現場写真アプリで渡したファイルではありません。' : '選んだファイルは、現場写真アプリで渡したファイルではありませんでした。', 'err');
+      if (!tot && !dup && bad) return show(bad === 1 ? 'このファイルは、現場クンアプリで渡したファイルではありません。' : '選んだファイルは、現場クンアプリで渡したファイルではありませんでした。', 'err');
       return afterTakeIn((who.length ? who.join('・') + ' さんから ' : '') + tot + ' 枚を受け取りました。' + (dup ? '（' + dup + ' 枚は、もう入っていたので飛ばしました）' : '') + (bad ? '（読めないファイルが ' + bad + ' つありました）' : ''), tot > 0);
     });
   };
