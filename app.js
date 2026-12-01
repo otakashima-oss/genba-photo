@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版27）
+/* 現場写真：画面の動き（版28）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -174,7 +174,7 @@
     $('shoot-sites').hidden = on; $('shoot-site').hidden = !on;
     if (!on) return renderSiteList();
     var n = (recs || []).filter(function (r) { return r.site === curSite; }).length;
-    $('s-see').textContent = n ? '送る・PDF（' + n + '枚）' : '写真はまだありません';
+    $('s-see').textContent = n ? '送る・報告書（' + n + '枚）' : '写真はまだありません';
     $('s-see').disabled = !n;
   }
   $('s-back').onclick = function () {
@@ -294,9 +294,8 @@
     $('empty').hidden = mine.length > 0;
     mine.forEach(function (r, i) {
       var card = document.createElement('div'); card.className = 'card'; card.dataset.key = r.id;
-      card.innerHTML = '<img alt=""><div class="body"><div class="meta"><b>' + (i + 1) + '枚目</b>　撮影日時：' + r.shot + '<span class="csent"></span></div>' +
-        '<div class="cm"><textarea placeholder="この写真のコメント（右の 🎤 を押して話すか、欄を押して入力）"></textarea></div></div>' +
-        '<button class="del" type="button" aria-label="この写真を消す">×</button>';
+      card.innerHTML = '<div class="left"><img alt=""><button class="del" type="button" aria-label="この写真を消す">🗑 消す</button></div><div class="body"><div class="meta"><b>' + (i + 1) + '枚目</b>　撮影日時：' + r.shot + '<span class="csent"></span></div>' +
+        '<div class="cm"><textarea placeholder="コメント"></textarea></div></div>';
       card.querySelector('img').src = 'data:image/jpeg;base64,' + r.thumb;
       if (r.sentAt) card.querySelector('.csent').textContent = '　✓ 送信済';
       var ta = card.querySelector('textarea'); ta.value = r.comment || '';
@@ -506,16 +505,16 @@
     $('sel-clear').hidden = !n; $('usage').hidden = !!n;
     $('sel-send').disabled = !n || sendingNow;
     $('sel-share').disabled = !(n || openSite) || sendingNow;
-    $('sel-share').textContent = n || !openSite ? '渡す' : '全部渡す';
+    $('sel-share').textContent = n || !openSite ? '📲 人に渡す' : '📲 全部渡す';
     document.querySelector('#v-past footer').hidden = !openSite && !n;
     $('sel-pdf').disabled = !(n || openSite) || sendingNow;
     $('sel-del').disabled = !n || sendingNow;
     if (!n && openSite && !sendingNow) {
       var un = bySite(openSite).filter(function (r) { return !r.sentAt; }).length;
       $('sel-send').disabled = false;
-      $('sel-send').textContent = un ? '☁ 全部送る' : '✓ 送信済';
+      $('sel-send').textContent = un ? '☁ 全部ドライブへ' : '✓ 送信済';
       $('sel-count').textContent = un ? '未送信 ' + un + '枚。○で選べば、その写真だけ' : '○で選べば、その写真だけ';
-    } else if (!sendingNow) $('sel-send').textContent = n ? '☁ ' + n + '枚送る' : '☁ 送る';
+    } else if (!sendingNow) $('sel-send').textContent = n ? '☁ ' + n + '枚ドライブへ' : '☁ ドライブへ送る';
     $('usage').hidden = $('usage').hidden || !!openSite; // 現場を開いているときは、容量の表示を出さない（1行に収める）
   }
   var qTimer = null;
@@ -689,6 +688,8 @@
   }
 
   // ---------- 選んだ写真をドライブへ送る ----------
+  // 送り先のアカウントを確認の文に添える（版28：事務所がどこで見るか分かるように）
+  function dest() { var e = store.get('google_email'); return '\n\n送り先：' + (e ? e + ' ' : 'これからログインする Google アカウント') + 'のドライブ\n事務所のパソコン版も、同じアカウントでログインすると見られます。'; }
   var sendingNow = false;
   function bySite(site) { return recs.filter(function (r) { return r.site === site; }).sort(function (a, b) { return (a.shot + a.id).localeCompare(b.shot + b.id); }); }
   // 送るボタン：写真を選んでいればその写真だけ。現場を開いて何も選んでいなければ、その現場の未送信の写真を全部（版17）
@@ -697,7 +698,7 @@
     if (list.length && !openSite) {
       // 現場で選んだとき：まだ送っていない写真だけ。全部送信済みなら、送り直すか聞く
       var un = list.filter(function (r) { return !r.sentAt; });
-      if (un.length) { if (!confirm('選んだ現場の、まだ送っていない写真 ' + un.length + '枚を、Google ドライブへ送りますか？')) return; return sendList(un); }
+      if (un.length) { if (!confirm('選んだ現場の、まだ送っていない写真 ' + un.length + '枚を、Google ドライブへ送りますか？' + dest())) return; return sendList(un); }
       if (!confirm('選んだ現場の写真 ' + list.length + '枚は、全部送信済みです。全部もう一度送りますか？')) return;
       return sendList(list);
     }
@@ -715,7 +716,7 @@
     if (!list.length) {
       if (!confirm('「' + site + '」の写真 ' + all.length + '枚は、全部送信済みです。全部もう一度送りますか？\n（事務所で取り込み済みの写真は、二重には入りません）')) return;
       list = all;
-    } else if (!confirm('「' + site + '」のまだ送っていない写真 ' + list.length + '枚を、Google ドライブへ送りますか？')) return;
+    } else if (!confirm('「' + site + '」のまだ送っていない写真 ' + list.length + '枚を、Google ドライブへ送りますか？' + dest())) return;
     sendList(list);
   }
   function sendList(list) {
@@ -803,7 +804,7 @@
     if (!shareFile) return;
     navigator.share({ files: [shareFile], title: shareFile.name.replace(/\.(txt|genba)$/, '') }).then(function () {
       $('share').hidden = true; sel = {}; renderPast();
-      show('渡しました。相手に「過去の写真」→「📥 受け取る」で読み込んでもらってください。', 'good');
+      show('渡しました。相手に「過去の写真」→「📥 ファイルから受け取る」で読み込んでもらってください。', 'good');
     }, function (e) {
       if (e && e.name === 'AbortError') return; // 共有の画面を閉じただけ
       $('share-dl').hidden = false;
@@ -983,7 +984,7 @@
       x.fillText('現場名：' + site, L, y); y += 7 * MM; x.fillStyle = '#1f2933';
     }
     var H = 74 * MM, PW = 104 * MM;
-    pg.forEach(function (it) {
+    items.forEach(function (it) {
       x.strokeStyle = '#8a97a6'; x.lineWidth = 2; x.strokeRect(L, y, W, H);
       x.fillStyle = '#fafbfc'; x.fillRect(L + 1, y + 1, PW - 2, H - 2);
       x.beginPath(); x.moveTo(L + PW, y); x.lineTo(L + PW, y + H); x.stroke();

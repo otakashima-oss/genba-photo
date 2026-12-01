@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v27.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v27.png">
+<link rel="icon" href="icons/icon-192-v28.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v28.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
@@ -25,7 +25,10 @@
   .names button { border: 0; border-radius: 8px; background: var(--ok); color: var(--white); font: inherit; font-weight: 700; padding: 11px 6px; }
   .names button.all { background: var(--main); }
   .names button.me { background: #5b6875; }
-  .actbar { display: grid; grid-template-columns: 1.45fr 1fr 1.15fr .8fr; gap: 5px; }
+  .actbar { display: grid; grid-template-columns: 1.5fr 1fr 1.1fr; gap: 6px; }
+  .selbar #sel-del { margin-left: auto; text-decoration: none; border: 1px solid var(--rec); color: var(--rec); border-radius: 8px; padding: 3px 10px; font-weight: 700; }
+  .selbar #sel-del:disabled { opacity: .35; }
+  .selbar #sel-del + #sel-clear { margin-left: 4px; }
   .actbar .btn { margin: 0; padding: 6px 1px; font-size: .85rem; line-height: 1.25; white-space: nowrap; overflow: hidden; }
   #v-past footer .selbar span#sel-count { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   #v-past footer { padding-top: 6px; }
@@ -99,14 +102,15 @@
   .card.rec-on { border-color: var(--rec); box-shadow: 0 0 0 2px rgba(217,48,37,.25); }
   .card img { flex: none; width: 96px; height: 96px; object-fit: cover; border-radius: 6px; background: #eef2f6; }
   .card .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-  .card .meta { font-size: .75rem; color: var(--sub); padding-right: 26px; }
+  .card .meta { font-size: .75rem; color: var(--sub); }
   .card .meta b { color: var(--text); }
   .card .cm { display: flex; gap: 6px; align-items: stretch; }
   .card textarea { flex: 1; height: 4.2em; font-size: .95rem; padding: 6px 8px; }
   .card .mic { flex: none; width: 58px; border: 2px solid var(--rec); border-radius: 8px; background: var(--white); color: var(--rec); font: inherit; font-weight: 700; font-size: .85rem; line-height: 1.3; }
   .card .mic.on { background: var(--rec); color: #fff; } /* 聞いているあいだ（版25） */
   .card .mic.on { background: var(--text); animation: pulse 1.4s infinite; }
-  .card .del { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: .9rem; line-height: 26px; padding: 0; }
+  .card .left { flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .card .del { width: 96px; height: 38px; border: 1px solid var(--rec); border-radius: 8px; background: var(--white); color: var(--rec); font: inherit; font-size: .8rem; font-weight: 700; padding: 0; } /* 版28：大きくして、コメント欄から離す */
   .card .interim { font-size: .8rem; color: var(--sub); min-height: 0; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(217,48,37,.5); } 100% { box-shadow: 0 0 0 10px rgba(217,48,37,0); } }
   .photo-btns { flex: none; display: flex; gap: 8px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
@@ -162,8 +166,9 @@
   .btn.danger { color: var(--rec); border-color: var(--rec); }
   .btn:disabled { opacity: .5; }
 
-  .msg { position: fixed; left: 50%; transform: translateX(-50%); top: calc(52px + env(safe-area-inset-top)); width: calc(100% - 24px); max-width: 536px; z-index: 50; border-radius: 8px; padding: 10px 12px; font-size: .95rem; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  .msg { position: fixed; left: 50%; transform: translateX(-50%); top: calc(3px + env(safe-area-inset-top)); width: calc(100% - 16px); max-width: 544px; z-index: 50; border-radius: 8px; padding: 6px 34px 6px 10px; font-size: .85rem; line-height: 1.4; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
   .msg.show { display: block; }
+  .msg::after { content: '✕'; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); opacity: .6; } /* 押すと消える（版28） */
   .msg.err { background: #fdecea; border: 1px solid #e6a39b; color: #8a2a20; }
   .msg.good { background: #e8f6ec; border: 1px solid #8fcea2; color: #1c5a30; }
   .msg.info { background: #fff6e0; border: 1px solid #f0c36d; }
@@ -199,6 +204,7 @@
     #past-list > .group, #past-list > .empty, #shoot-site-list > .empty, #list > .empty { grid-column: 1 / -1; }
     .newsite button { padding: 0 20px; }
     .card img { width: 140px; height: 140px; }
+    .card .del { width: 140px; }
     .card .cm textarea { min-height: 5em; }
     /* 現場を開いたときの写真：横に2枚ずつ、大きく（版21）。横長の写真が切れすぎないように 4:3 */
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -220,7 +226,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版27</span></h1>
+    <h1>現場写真 <span class="ver">版28</span></h1>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
   <nav class="tabs">
@@ -238,8 +244,8 @@
       </div>
       <!-- 受け取る（版24）：最初の画面からも受け取れるように -->
       <div class="recvrow">
-        <button id="recv-drive2" class="recv" type="button">☁ ドライブ受取</button>
-        <label class="recv">📥 ファイル受取<input id="recv-file2" type="file" multiple></label>
+        <button id="recv-drive2" class="recv" type="button">☁ ドライブから受け取る</button>
+        <label class="recv">📥 ファイルから受け取る<input id="recv-file2" type="file" multiple></label>
       </div>
       <div class="hint">撮る現場を選んでください。</div>
       <div class="list" id="shoot-site-list"></div>
@@ -253,7 +259,7 @@
         <textarea id="site-note" placeholder="この現場のコメント（工事の内容・注意点など）"></textarea>
       </div>
       <div class="list" id="list">
-        <div class="empty" id="empty">下のボタンで写真を撮ってください。<br>何枚でも続けて撮れます。撮った写真は、すぐ携帯に保存されます。写真ごとのコメントは、あとからでも書けます。<br>コメントは、欄を押してキーボードの 🎤（マイク）で話しても入れられます。</div>
+        <div class="empty" id="empty">下のボタンで写真を撮ってください。<br>何枚でも続けて撮れます。撮った写真は、すぐ携帯に保存されます。写真ごとのコメントは、あとからでも書けます。<br>コメントは、写真の横の「🎤 話す」を押すと、声で入れられます。</div>
       </div>
       <div class="photo-btns">
         <label>📷 写真を撮る<input id="camera" type="file" accept="image/*" capture="environment"></label>
@@ -274,8 +280,8 @@
       </div>
       <!-- 受け取る（版21）：ドライブから全部／届いたファイルから -->
       <div class="recvrow">
-        <button id="recv-drive" class="recv" type="button">☁ ドライブ受取</button>
-        <label class="recv">📥 ファイル受取<input id="recv-file" type="file" multiple></label>
+        <button id="recv-drive" class="recv" type="button">☁ ドライブから受け取る</button>
+        <label class="recv">📥 ファイルから受け取る<input id="recv-file" type="file" multiple></label>
       </div>
       <!-- 現場を開いたとき：現場名・現場のコメント（直せる） -->
       <div id="site-head" class="site-head" hidden>
@@ -288,13 +294,12 @@
       <div class="list" id="past-list"></div>
     </main>
     <footer>
-      <div class="selbar"><span id="sel-count">現場を選んでください</span><span id="usage" class="usage"></span><button id="sel-clear" type="button" hidden>選ぶのをやめる</button></div>
+      <div class="selbar"><span id="sel-count">現場を選んでください</span><span id="usage" class="usage"></span><button id="sel-del" type="button" disabled>🗑 消す</button><button id="sel-clear" type="button" hidden>選ぶのをやめる</button></div>
       <!-- 版22：ボタンは小さく横1列にして、写真を広く見せる -->
       <div class="actbar">
-        <button id="sel-send" class="btn ok" type="button" disabled>☁ 送る</button>
-        <button id="sel-pdf" class="btn sub" type="button" disabled>PDF</button>
-        <button id="sel-share" class="btn sub" type="button" disabled>渡す</button>
-        <button id="sel-del" class="btn sub danger" type="button" disabled>消す</button>
+        <button id="sel-send" class="btn ok" type="button" disabled>☁ ドライブへ送る</button>
+        <button id="sel-pdf" class="btn sub" type="button" disabled>📄 報告書</button>
+        <button id="sel-share" class="btn sub" type="button" disabled>📲 人に渡す</button>
       </div>
     </footer>
   </div>
@@ -324,7 +329,7 @@
 <!-- 報告書PDF：携帯の中で作り、押したその場で共有画面を開く（iPhone の決まり） -->
 <div id="rep" class="overlay" hidden>
   <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="rep-title">
-    <h2 id="rep-title">報告書PDF</h2>
+    <h2 id="rep-title">📄 報告書（PDF）</h2>
     <p id="rep-info" class="hint" style="font-size:.95rem;color:var(--text)"></p>
     <p class="hint" style="margin-top:8px">A4の報告書（1ページに写真3枚、撮影日時・撮影者・コメント付き）です。下のボタンで共有の画面が開くので、<b>メール</b>・<b>LINE</b>・<b>AirDrop</b> などを選んで送ってください。</p>
     <button id="rep-go" class="btn ok" type="button" style="margin-top:12px">メール・LINE で送る</button>
@@ -337,15 +342,15 @@
 <!-- ほかの人に渡す：ファイルを作ってから、押したその場で共有画面を開く（iPhone の決まり） -->
 <div id="share" class="overlay" hidden>
   <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="share-title">
-    <h2 id="share-title">ほかの人に渡す</h2>
+    <h2 id="share-title">📲 人に渡す</h2>
     <p id="share-info" class="hint" style="font-size:.95rem;color:var(--text)"></p>
     <div id="relay-to" hidden>
       <p class="hint" style="margin-top:8px;color:var(--text)"><b>相手を選ぶ</b>と、相手が現場フォトを開いたときに自動で届きます（ファイルを選ぶ必要はありません）。</p>
       <div id="relay-names" class="names"></div>
       <p class="hint" style="margin-top:10px;border-top:1px dashed var(--line);padding-top:8px">または、ファイルで渡す：</p>
     </div>
-    <p class="hint" style="margin-top:8px">下のボタンで共有の画面が開きます。<b>AirDrop</b>（自分の iPad や近くの iPhone）か <b>LINE</b> を選んで送ってください。写真とコメントは1つのファイルにまとまって届きます。</p>
-    <p id="share-filehelp" class="hint" style="margin-top:6px"><b>受け取る側（iPhone・iPad）</b>：AirDrop で届いたファイルは「ファイル」アプリの「ダウンロード」に入ります。現場写真の「過去の写真」→「📥 受け取る」→「ブラウズ」→「ダウンロード」から選ぶと、写真・写真のコメント・現場のコメントが入ります。<br><b>LINE で受け取ったとき</b>：ファイルを「ファイル」アプリに保存してから、同じように「📥 受け取る」で選びます。LINE のファイルは日にちがたつと開けなくなるので、早めに読み込んでください。</p>
+    <p class="hint" style="margin-top:8px">下のボタンで共有の画面が開きます。<b>AirDrop</b>（近くの iPhone・iPad に直接送る機能）か <b>LINE</b> を選んで送ってください。写真とコメントは1つのファイルにまとまって届きます。</p>
+    <p id="share-filehelp" class="hint" style="margin-top:6px"><b>受け取る側（iPhone・iPad）</b>：AirDrop で届いたファイルは「ファイル」アプリの「ダウンロード」に入ります。現場写真の「過去の写真」→「📥 ファイルから受け取る」を押し、出てきた画面で「ダウンロード」フォルダを開いて選ぶと、写真・写真のコメント・現場のコメントが入ります。<br><b>LINE で受け取ったとき</b>：ファイルを「ファイル」アプリに保存してから、同じように「📥 ファイルから受け取る」で選びます。LINE のファイルは日にちがたつと開けなくなるので、早めに読み込んでください。</p>
     <button id="share-go" class="btn sub" type="button" style="margin-top:12px">ファイルで渡す（AirDrop・LINE）</button>
     <a id="share-dl" class="btn sub" style="text-align:center;text-decoration:none;margin-top:8px" hidden>ファイルを保存する（共有が使えない機種）</a>
     <button id="share-close" class="btn sub" type="button">閉じる</button>
@@ -358,7 +363,7 @@
     <label for="employee">撮影者（社員名）</label>
     <p class="hint">報告書の「撮影者」に、この名前が載ります。</p>
     <input id="employee" autocomplete="name" placeholder="例）山田 太郎">
-    <p class="hint" style="margin-top:8px">撮った写真は、まずこの携帯（アプリの中）に保存されます。「過去の写真」で選んで送ると、あなたの Google ドライブの「現場写真（アプリ）」フォルダに入ります。はじめて送るときに Google のログイン画面が出るので、ログインして「Google ドライブ」の許可にチェックを入れてください。</p>
+    <p class="hint" style="margin-top:8px">撮った写真は、まずこの携帯（アプリの中）に保存されます。「過去の写真」で選んで「☁ ドライブへ送る」を押すと、ログインした Google アカウントのドライブの「現場写真（アプリ）」フォルダに入ります。事務所のパソコン版も、同じアカウントでログインすると見られます。はじめて送るときに Google のログイン画面が出るので、ログインして「Google ドライブ」の許可にチェックを入れてください。</p>
     <p class="hint" style="margin-top:6px">注意：送っていない写真は、この携帯の中にしかありません。アプリ（ホーム画面のアイコン）を消したり、携帯をなくしたりすると、写真も消えます。大事な写真は早めに送ってください。</p>
     <details id="relay-box" style="margin-top:10px">
       <summary style="font-weight:700">🔁 受け渡し（自動で受け取る）の設定</summary>
@@ -374,7 +379,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：27（パソコン版：書類をその場で直して印刷・保存）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：28（報告書PDFの不具合を直し、ボタンの名前を整理）</p>
   </section>
 </div>
 
@@ -397,8 +402,8 @@
   </section>
 </div>
 
-<script src="config.js?v=27"></script>
+<script src="config.js?v=28"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>
