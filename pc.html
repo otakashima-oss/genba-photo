@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>現場写真 パソコン版</title>
-<link rel="icon" href="icons/icon-192-v34.png">
+<link rel="icon" href="icons/icon-192-v35.png">
 <style>
   :root { --main: #1f5fa8; --main-dark: #174a84; --ok: #1e7b3a; --rec: #d93025; --bg: #f3f6fa; --text: #1f2933; --sub: #5b6875; --line: #c9d3de; --white: #fff; --warn: #b26a00; }
   * { box-sizing: border-box; }
@@ -62,7 +62,7 @@
   #site-note { width: 100%; min-height: 2.4em; height: 2.4em; }
   .selbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 18px; background: #eef3f9; border-bottom: 1px solid var(--line); font-size: .92rem; }
   .selbar .sp { flex: 1; }
-  #grid { flex: 1; overflow-y: auto; padding: 16px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; align-content: start; }
+  #grid { flex: 1; overflow-y: auto; padding: 16px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(315px, 1fr)); gap: 14px; align-content: start; }
   .ph { position: relative; background: var(--white); border: 2px solid transparent; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.08); cursor: pointer; }
   .ph.sel { border-color: var(--main); }
   .ph .pic { aspect-ratio: 4 / 3; background: #e8edf3; }
@@ -99,7 +99,7 @@
 </head>
 <body>
 <header>
-  <h1>現場写真　パソコン版 <span class="ver">版34</span></h1>
+  <h1>現場写真　パソコン版 <span class="ver">版35</span></h1>
   <span class="sp"></span>
   <span class="who" id="who">未ログイン</span>
   <button id="login" type="button">Google でログイン</button>
@@ -179,8 +179,8 @@
   </div>
 </div>
 
-<script src="config.js?v=34"></script>
+<script src="config.js?v=35"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="pc.js?v=34"></script>
+<script src="pc.js?v=35"></script>
 </body>
 </html>

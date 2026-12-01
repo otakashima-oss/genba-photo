@@ -452,6 +452,7 @@
     '.ed{min-height:1.4em;outline:none;white-space:pre-wrap;word-break:break-all}.ed:hover{background:#fff6c8}.ed:focus{background:#fff1a6;box-shadow:0 0 0 2px #e0b400}' +
     '.ed{background:#fffbe0}.ed:empty::before{content:attr(data-ph);color:#b39b4a}' +
     '.photos{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-top:4mm}.photos figure{margin:0;border:1px solid #888;break-inside:avoid}.photos img{width:100%;height:58mm;object-fit:contain;background:#f4f4f4;display:block}' +
+    '.d4{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.d4c{break-inside:avoid}.d4p{height:62mm;padding:1.5mm;text-align:center;vertical-align:middle}.d4p img{max-width:100%;max-height:59mm}.d4i th{width:13mm;font-size:9pt;padding:1.2mm 1.5mm}.d4i td{font-size:9pt;padding:1.2mm 1.5mm}' +
     '.photos figcaption{padding:1.5mm 2mm;font-size:9pt;min-height:8mm}.sign td{height:18mm;text-align:center;vertical-align:bottom;font-size:9pt;color:#555}' +
     // 印刷・PDF：背景・影・黄色をなくし、空の欄（とその行）を出さない
     '@media print{html{background:#fff}#doc{padding:0}.page{margin:0;box-shadow:none;min-height:0;height:296.5mm;overflow:hidden}}' +
@@ -474,7 +475,7 @@
   }
   var DOC_HTML = {
     daicho: function (site, v, list, imgs) {
-      var pages = [], per = 3, total = Math.ceil(list.length / per);
+      var pages = [], per = 4, total = Math.ceil(list.length / per);
       for (var pg = 0; pg < total; pg++) {
         // 工事名などは1ページ目の欄を直す（2ページ目以降は同じ文字を出す）
         var top = pg === 0;
@@ -483,12 +484,13 @@
           '<tr class="opt"><th>工事場所</th><td colspan="3">' + cell('basho', '工事場所（住所）') + '</td></tr>' +
           '<tr class="opt"><th>発注者</th><td colspan="3">' + cell('hacchu', '発注者（お客様名）') + '</td></tr>' +
           '<tr class="opt"><th>工期・作成者</th><td colspan="3">' + cell('kikan', '工期・作成者') + '</td></tr></table>';
-        var body = list.slice(pg * per, pg * per + per).map(function (p, k) {
+        // 1ページに4枚（2列×2段。版35）：写真の下に番号・撮影日・撮影者・説明
+        var body = '<div class="d4">' + list.slice(pg * per, pg * per + per).map(function (p, k) {
           var i = pg * per + k, key = 'c_' + p.id; if (v[key] == null) v[key] = p.comment;
-          return '<table style="margin-bottom:3mm"><tr><td style="width:62%;height:72mm;padding:1.5mm;text-align:center;vertical-align:middle">' + (imgs[i] ? '<img src="' + imgs[i] + '" style="max-width:100%;max-height:69mm">' : '') + '</td>' +
-            '<td style="padding:0"><table style="height:100%"><tr><th style="width:18mm">番号</th><td>' + (i + 1) + '</td></tr><tr><th>撮影日</th><td>' + esc(jpDate(p.shot)) + '</td></tr><tr><th>撮影者</th><td>' + esc(p.employee) + '</td></tr>' +
-            '<tr><th>説明</th><td style="height:42mm">' + ed(v, key, '説明（工種・部位・状況など）') + '</td></tr></table></td></tr></table>';
-        }).join('');
+          return '<table class="d4c"><tr><td class="d4p">' + (imgs[i] ? '<img src="' + imgs[i] + '">' : '') + '</td></tr>' +
+            '<tr><td style="padding:0"><table class="d4i"><tr><th>番号</th><td style="width:9mm">' + (i + 1) + '</td><th>撮影日</th><td>' + esc(jpDate(p.shot)) + '</td></tr><tr><th>撮影者</th><td colspan="3">' + esc(p.employee) + '</td></tr>' +
+            '<tr><th>説明</th><td colspan="3" style="height:17mm">' + ed(v, key, '説明（工種・部位・状況など）') + '</td></tr></table></td></tr></table>';
+        }).join('') + '</div>';
         pages.push('<div class="page">' + head + body + '<div class="co small">' + COMPANY + '</div></div>');
       }
       // 1ページ目の欄を直したら、2ページ目以降にも同じ文字を出す
