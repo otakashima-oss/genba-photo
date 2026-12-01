@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場写真</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v32.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v32.png">
+<link rel="icon" href="icons/icon-192-v33.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v33.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場写真">
@@ -175,6 +175,7 @@
   .frrow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .frrow b { font-size: 1rem; }
   .frrow .hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .names button.wait { background: #9aa5b1; }
   .frdel { border: 1px solid var(--rec); background: var(--white); color: var(--rec); border-radius: 8px; font: inherit; font-size: .8rem; padding: 3px 10px; }
   .frbox { margin-top: 10px; text-align: center; }
   #fr-qr img { width: 240px; height: 240px; image-rendering: pixelated; }
@@ -241,7 +242,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場写真 <span class="ver">版32</span></h1>
+    <h1>現場写真 <span class="ver">版33</span></h1>
     <button id="sync" class="sync login" type="button" aria-label="ドライブと同期する">☁ 押して同期</button>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
@@ -383,7 +384,7 @@
     <input id="employee" autocomplete="name" placeholder="例）山田 太郎">
     <p class="hint" style="margin-top:8px">撮った写真は、まずこの携帯（アプリの中）に保存されます。撮った写真は、電波があれば<b>自動で</b>あなたの Google ドライブの「現場写真（アプリ）」フォルダに入ります（ほかの人には見えません）。コメントを直したり写真を消したりしても、ドライブに自動で反映されます。パソコン版に同じアカウントでログインすると、同じ写真が見られます。<br>上の「☁ 押して同期」が出たときは、押して Google にログインし、「Google ドライブ」の許可にチェックを入れてください（許可は約1時間で切れます）。</p>
     <p class="hint" style="margin-top:6px">注意：「未同期」の写真は、まだこの携帯の中にしかありません。電波のある所で「☁ 押して同期」を押すと、ドライブに入ります。</p>
-    <details id="relay-box" style="margin-top:10px">
+    <details id="relay-box" style="margin-top:10px" hidden>
       <summary style="font-weight:700">🔁 受け渡し係（友だちに写真を渡す）の設定</summary>
       <p class="hint">会社の「受け渡し係」につなぐと、友だちに写真を渡せます。管理者から届いた「設定用リンク」を、下の「受け渡し係のアドレス」欄に<b>そのまま貼り付けて</b>「登録する」を押せば設定できます。</p>
       <label for="relay-url">受け渡し係のアドレス</label>
@@ -398,7 +399,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：32（友だち登録・現場名がぶつかったときに選ぶ）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：33（友だちに渡すのは、各自のドライブの郵便受けで）</p>
   </section>
 </div>
 
@@ -414,7 +415,7 @@
     </div>
     <div id="fr-qrbox" class="frbox" hidden>
       <div id="fr-qr"></div>
-      <p class="hint">記号：<b id="fr-qrcode"></b>（7日間使えます）</p>
+      <p class="hint"><b id="fr-qrcode"></b></p>
       <button id="fr-copy" class="btn sub" type="button">🔗 招待リンクをコピー（離れた相手に LINE などで送る）</button>
     </div>
     <div id="fr-scanbox" class="frbox" hidden>
@@ -456,8 +457,8 @@
   </section>
 </div>
 
-<script src="config.js?v=32"></script>
+<script src="config.js?v=33"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>

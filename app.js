@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版32）
+/* 現場写真：画面の動き（版33）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -957,7 +957,7 @@
           if (err.offline) syncShow('off'); else if (!hasToken()) syncShow('login'); else syncShow('err');
           if (interactive || !err.offline) show('ドライブと同期できませんでした。' + (err.message || '') + '（写真は携帯に残っています）', 'err');
         } else {
-          syncShow('ok'); updateBadge(); setTimeout(function () { relayPull(false); }, 500);
+          syncShow('ok'); updateBadge(); setTimeout(function () { meSync(); mailPull(false); }, 500);
           if (warn) show(warn, 'err');
           else if (interactive || st.down || st.gone) {
             var parts = []; if (st.up) parts.push('送った ' + st.up + '枚'); if (st.down) parts.push('ドライブから入れた ' + st.down + '枚'); if (st.gone) parts.push('ドライブで消されていた ' + st.gone + '枚を携帯からも消しました'); if (st.del) parts.push('ドライブのゴミ箱へ ' + st.del + '枚'); if (st.fix) parts.push('コメントの更新 ' + st.fix + '件');
@@ -1029,90 +1029,139 @@
   };
   $('share-close').onclick = function () { $('share').hidden = true; };
 
-  // ---------- 受け渡し係（版32：友だち登録）：友だちを選んで渡す・開くと自動で受け取る ----------
-  // 会社の Google アカウントに置いた Apps Script（relay/Code.gs 版2）に写真を預け、相手の現場フォトが開いたときに取りに行く。
-  // 本人の確認は Google のログイン（ドライブと同じ許可）。渡せるのは「友だち」（QR・招待リンクで登録）と自分の別の端末だけ
+  // ---------- 友だちに渡す（版33：個人のドライブを郵便受けに） ----------
+  // 会社の受け渡し係は使わない。各自のドライブに「郵便受け」フォルダ（リンクを知っている人は読める）を作り、
+  // 友だちあての写真を、2人だけの鍵（ECDH P-256 → AES-GCM）で暗号にして入れる。
+  // 受け取る側は、友だちの「郵便受け.json」を API キーで読み、自分あての（自分の鍵で開ける）ものだけ取り込む。
+  // 友だち登録はお互いに QR（名刺）を読む。読んだら相手の郵便受けに「あいさつ」を入れ、相手が読めば「お互い登録済み」
+  // 鍵と友だちの一覧は、自分のドライブの「友だちと鍵（さわらない）.json」にも置く（同じアカウントの iPad でも使える）
+  var MB_DAYS = 14, ME_NAME = '友だちと鍵（さわらない）.json';
+  var GAPI = 'https://www.googleapis.com/drive/v3/files', GUP = 'https://www.googleapis.com/upload/drive/v3/files';
   function devId() { var d = store.get('dev_id'); if (!d) { d = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); store.set('dev_id', d); } return d; }
-  function relayOn() { return !!(store.get('relay_url') && store.get('relay_key')); }
-  var RELAY_ERR = {
-    key: '受け渡し係の合言葉が違います。設定を確かめてください。',
-    nokey: '受け渡し係の合言葉がまだ設定されていません（管理者へ）。',
-    login: 'Google のログインを確かめられませんでした。上の「☁ 押して同期」を押してから、もう一度してください。',
-    code: 'この友だち追加の QR・リンクは使えません（7日の期限切れか、違うものです）。相手にもう一度出してもらってください。',
-    self: 'これは自分の QR・リンクです。相手のものを読んでください。',
-    notfriend: '友だちではない相手には渡せません。先に友だちに追加してください。',
-    action: '受け渡し係が古い版です。管理者に、新しい受け渡し係（relay/Code.gs 版2）に入れ替えてもらってください。',
-    me: '受け渡し係が古い版です。管理者に、新しい受け渡し係（relay/Code.gs 版2）に入れ替えてもらってください。'
-  };
-  // interactive：ボタンを押したとき（ログインが切れていればログイン画面を開く）
-  function relay(action, body, url, key, interactive) {
-    body = body || {};
-    var tp = hasToken() ? Promise.resolve(token) : interactive ? getToken() : Promise.reject(new Error(RELAY_ERR.login));
-    return tp.then(function (tk) {
-      body.action = action; body.key = key || store.get('relay_key'); body.token = tk;
-      return fetch(url || store.get('relay_url'), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
-        .then(function (r) { if (!r.ok) throw new Error('受け渡し係につながりませんでした（' + r.status + '）。'); return r.json(); }, function () { throw new Error('電波がないか、受け渡し係のアドレスが違います。'); });
-    }).then(function (j) {
-      if (j && j.ok) return j;
-      var e = j && j.err;
-      throw new Error(RELAY_ERR[e] || '受け渡し係でうまくいきませんでした（' + e + '）。');
+  function relayOn() { return true; }
+  function relayState() {}
+  function mbMe() { return jget('mb_me', null); }
+  function setMe(m, dirty) { store.set('mb_me', JSON.stringify(m)); if (dirty) store.set('mb_dirty', '1'); }
+  function friends() { var m = mbMe(); return (m && m.friends) || []; }
+  function myEmail() { return String(store.get('google_email') || '').toLowerCase(); }
+  function rid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  // 文字と数の変換
+  function b64u(u8) { var s = ''; for (var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function unb64u(s) { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return bytes(s); }
+  function utf8(s) { return new TextEncoder().encode(s); }
+  function deutf8(u8) { return new TextDecoder().decode(u8); }
+  // 鍵
+  var keyCache = {};
+  function newKeys() {
+    return crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']).then(function (kp) {
+      return Promise.all([crypto.subtle.exportKey('jwk', kp.privateKey), crypto.subtle.exportKey('jwk', kp.publicKey)]);
+    }).then(function (r) { return { priv: r[0], pub: { x: r[1].x, y: r[1].y } }; });
+  }
+  function pairKey(f) {
+    var me = mbMe(), ck = f.e + '|' + f.k.x;
+    if (keyCache[ck]) return keyCache[ck];
+    return (keyCache[ck] = Promise.all([
+      crypto.subtle.importKey('jwk', me.priv, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']),
+      crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: f.k.x, y: f.k.y, ext: true }, { name: 'ECDH', namedCurve: 'P-256' }, false, [])
+    ]).then(function (k) { return crypto.subtle.deriveBits({ name: 'ECDH', public: k[1] }, k[0], 256); })
+      .then(function (bits) { return crypto.subtle.importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt']); }));
+  }
+  function enc(key, u8) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, u8).then(function (ct) { var o = new Uint8Array(12 + ct.byteLength); o.set(iv); o.set(new Uint8Array(ct), 12); return o; });
+  }
+  function dec(key, u8) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(0, 12) }, key, u8.subarray(12)).then(function (p) { return new Uint8Array(p); }); }
+  // ドライブ（自分のもの）
+  function H(tk, ct) { var h = { 'Authorization': 'Bearer ' + tk }; if (ct) h['Content-Type'] = ct; return h; }
+  function upMulti(tk, meta, body, type) {
+    var bd = 'genbamb' + rid();
+    var blob = new Blob(['--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + bd + '\r\nContent-Type: ' + type + '\r\n\r\n', body, '\r\n--' + bd + '--\r\n']);
+    return api(GUP + '?uploadType=multipart&fields=id', { method: 'POST', headers: H(tk, 'multipart/related; boundary=' + bd), body: blob });
+  }
+  function upMedia(tk, id, body, type) { return api(GUP + '/' + id + '?uploadType=media&fields=id', { method: 'PATCH', headers: H(tk, type), body: body }); }
+  function getMine(tk, id) { return fetch(GAPI + '/' + id + '?alt=media', { headers: H(tk) }).then(function (r) { if (!r.ok) { var e = new Error('ドライブを読めませんでした（' + r.status + '）。'); e.status = r.status; throw e; } return r.json(); }); }
+  // 友だちの郵便受け（リンクを知っている人は読める）を API キーで読む。ログインは要らない
+  function pubGet(id) {
+    if (!window.GOOGLE_API_KEY) return Promise.reject(new Error('nokey'));
+    return fetch(GAPI + '/' + id + '?alt=media&key=' + encodeURIComponent(window.GOOGLE_API_KEY)).then(function (r) { if (!r.ok) throw new Error('郵便受けを読めませんでした（' + r.status + '）。'); return r.arrayBuffer(); });
+  }
+  // 自分の鍵・郵便受けを用意する（なければ作る）。ドライブの「友だちと鍵」と、この端末の写しを合わせる
+  var meP = null;
+  function ensureMe(interactive) {
+    if (meP) return meP;
+    var tp = hasToken() ? Promise.resolve(token) : interactive ? getToken() : Promise.reject(new Error('Google のログインが切れています。上の「☁ 押して同期」を押してください。'));
+    meP = tp.then(function (tk) {
+      // 自分のメールアドレス（名刺に入れる）
+      return myEmail() ? tk : fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: H(tk) }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (u) { if (u.email) store.set('google_email', u.email); return tk; }, function () { return tk; });
+    }).then(function (tk) {
+      var local = mbMe();
+      if (local && local.outbox && local.meFile && !store.get('mb_dirty')) return local;
+      return listQ(tk, "appProperties has { key='genbaMe' and value='1' } and trashed=false", 'id').then(function (l) {
+        return l.length ? getMine(tk, l[0].id).then(function (j) { j.meFile = l[0].id; return j; }) : null;
+      }).then(function (remote) {
+        var m = remote || local;
+        var mk = m && m.priv ? Promise.resolve(m) : newKeys().then(function (k) { return Object.assign({ friends: [] }, m || {}, k); });
+        return mk.then(function (m) {
+          // 友だちの一覧：ドライブとこの端末の両方にいる人を合わせる（外した人は removed に残す）
+          if (remote && local && local !== remote) {
+            var gone = (remote.removed || []).concat(local.removed || []);
+            var all = {}; (remote.friends || []).concat(local.friends || []).forEach(function (f) { if (gone.indexOf(f.e) < 0) all[f.e] = Object.assign(all[f.e] || {}, f, { mutual: (all[f.e] && all[f.e].mutual) || f.mutual }); });
+            m.friends = Object.keys(all).map(function (k) { return all[k]; }); m.removed = gone.slice(-50);
+          }
+          if (m.outbox && m.folder) return m;
+          // 郵便受けを作る：フォルダ（リンクを知っている人は読める）と 郵便受け.json
+          return folderId(tk).then(function (root) {
+            return api(GAPI + '?fields=id', { method: 'POST', headers: H(tk, 'application/json'), body: JSON.stringify({ name: '郵便受け（友だち用・さわらない）', mimeType: 'application/vnd.google-apps.folder', parents: [root], appProperties: { genbaMailbox: '1' } }) });
+          }).then(function (f) {
+            m.folder = f.id;
+            return api(GAPI + '/' + f.id + '/permissions?fields=id', { method: 'POST', headers: H(tk, 'application/json'), body: JSON.stringify({ type: 'anyone', role: 'reader' }) });
+          }).then(function () {
+            return upMulti(tk, { name: '郵便受け.json', parents: [m.folder], mimeType: 'application/json' }, JSON.stringify({ v: 1, items: [] }), 'application/json');
+          }).then(function (f) { m.outbox = f.id; return m; });
+        }).then(function (m) { return saveMe(tk, m); });
+      });
+    }).then(function (m) { meP = null; return m; }, function (e) { meP = null; throw e; });
+    return meP;
+  }
+  function saveMe(tk, m) {
+    m = m || mbMe(); var body = JSON.stringify({ v: 1, priv: m.priv, pub: m.pub, outbox: m.outbox, folder: m.folder, friends: m.friends || [], removed: m.removed || [] });
+    var p = m.meFile ? upMedia(tk, m.meFile, body, 'application/json').then(function () { return m.meFile; }, function (e) { if (e.status === 404) { m.meFile = ''; return saveMe(tk, m).then(function (x) { return x.meFile; }); } throw e; })
+      : folderId(tk).then(function (root) { return upMulti(tk, { name: ME_NAME, parents: [root], mimeType: 'application/json', appProperties: { genbaMe: '1' } }, body, 'application/json'); }).then(function (f) { return f.id; });
+    return p.then(function (id) { m.meFile = id; setMe(m); store.del('mb_dirty'); return m; });
+  }
+  // 自分の郵便受けに入れる（読んで、足して、古いものを片付けて、書く）
+  function outboxAdd(tk, entries) {
+    var m = mbMe();
+    return getMine(tk, m.outbox).catch(function () { return { v: 1, items: [] }; }).then(function (j) {
+      var old = Date.now() - MB_DAYS * 86400000, drop = [];
+      var items = (j.items || []).filter(function (x) { if (x.at < old) { if (x.p) drop.push(x.p); return false; } return true; }).concat(entries);
+      return upMedia(tk, m.outbox, JSON.stringify({ v: 1, items: items }), 'application/json').then(function () {
+        return seq(drop, function (id) { return patchFile(tk, id, { trashed: true }).catch(function () {}); });
+      });
     });
   }
-  function friends() { return jget('friends', []); }
-  function relayHello(interactive, url, key) {
-    return relay('hello', { name: store.get('employee') || $('employee').value.trim() }, url, key, interactive).then(function (j) {
-      store.set('friends', JSON.stringify(j.friends || [])); store.set('my_email', j.me || ''); return j;
-    });
+  function helloEntry(f) {
+    var m = mbMe();
+    return pairKey(f).then(function (key) { return enc(key, utf8(JSON.stringify({ t: 'hello', n: store.get('employee'), e: myEmail() }))); })
+      .then(function (c) { return { i: rid(), at: Date.now(), m: b64u(c), p: '' }; });
   }
-  function relayState(msg) {
-    $('relay-state').textContent = msg || (relayOn() ? '設定済みです。友だちから届いた写真は、開くと自動で入ります。' : 'まだ設定していません。');
-  }
-  $('relay-test').onclick = function () {
-    var u = $('relay-url').value.trim(), k = $('relay-key').value.trim();
-    if (!u || !k) return relayState('アドレスと合言葉を入れてください。');
-    relayState('確かめています…');
-    relayHello(true, u, k).then(function (j) { relayState('つながりました（' + j.me + '）。友だち：' + (j.friends.length ? j.friends.map(function (f) { return f.name; }).join('、') : 'まだいません')); }, function (e) { relayState(e.message); });
-  };
-  function inviteBase() { return location.origin + location.pathname; }
-  function relayParams(u, k) { return 'relay=' + encodeURIComponent(u) + '&rkey=' + encodeURIComponent(k); }
-  // 設定用リンク：アプリのアドレスの後ろに受け渡し係のアドレスと合言葉を付ける。開くと自動で設定される
-  $('relay-link').onclick = function () {
-    var u = $('relay-url').value.trim() || store.get('relay_url'), k = $('relay-key').value.trim() || store.get('relay_key');
-    if (!u || !k) return relayState('アドレスと合言葉を入れてから作ってください。');
-    copyText(inviteBase() + '#' + relayParams(u, k), '設定用リンクをコピーしました。LINE などで社内の人に送ってください（社外には送らないでください）。', relayState);
-  };
-  function copyText(t, okMsg, say) {
-    function done() { say(okMsg); }
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { prompt('このリンクをコピーしてください', t); });
-    else prompt('このリンクをコピーしてください', t);
-  }
-  // リンク（設定用・友だち追加）から、受け渡し係の設定と友だちの記号を読み取る
-  function readLink(s) {
+  // 私の名刺（QR・招待リンクの中身）
+  function myCard(m) { return { v: 1, n: store.get('employee'), e: myEmail(), o: m.outbox, k: m.pub }; }
+  function cardLink(m) { return location.origin + location.pathname + '#card=' + b64u(utf8(JSON.stringify(myCard(m)))); }
+  function readCard(s) {
     s = String(s || '');
-    var r = /[#&?]relay=([^&\s]+)&rkey=([^&\s]+)/.exec(s), f = /[#&?]friend=([A-Za-z0-9]+)/.exec(s);
-    var code = f ? f[1] : (/^\s*([A-Za-z0-9]{8})\s*$/.exec(s) || [])[1];
-    return { url: r ? decodeURIComponent(r[1]) : '', key: r ? decodeURIComponent(r[2]) : '', code: code ? code.toUpperCase() : '' };
+    var x = /[#&?]card=([A-Za-z0-9_-]+)/.exec(s);
+    if (!x) return null;
+    try { var c = JSON.parse(deutf8(unb64u(x[1]))); return c && c.e && c.o && c.k && c.k.x ? c : null; } catch (e) { return null; }
   }
-  function takeRelaySettings(x) {
-    if (x.url && x.key && (x.url !== store.get('relay_url') || x.key !== store.get('relay_key'))) { store.set('relay_url', x.url); store.set('relay_key', x.key); return true; }
-    return false;
-  }
-  // 設定用リンクをそのまま「受け渡し係のアドレス」欄に貼っても設定できる（ホーム画面のアプリは Safari と設定が別なので）
-  $('relay-url').addEventListener('input', function () {
-    var x = readLink(this.value); if (!x.url) return;
-    this.value = x.url; $('relay-key').value = x.key;
-    relayState('設定用リンクから読み取りました。「登録する」を押してください。');
-  });
-  (function takeRelayFromLink() {
-    var x = readLink(location.hash || '');
-    if (!x.url && !x.code) return;
-    takeRelaySettings(x);
+  (function takeCardFromLink() {
+    var c = readCard(location.hash || ''); if (!c) return;
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
-    if (x.code) { store.set('pending_friend', x.code); setTimeout(function () { show('友だち追加のリンクを読み取りました。「👥 友だち」で「追加」を押してください。', 'info'); openFriends(); $('fr-code').value = x.code; }, 800); }
-    else setTimeout(function () { show('受け渡しの設定ができました。これから、友だちから届いた写真は開くと自動で入ります。', 'good'); }, 600);
+    setTimeout(function () { openFriends(); $('fr-code').value = cardLink0(c); show(c.n + ' さんの招待リンクを読み取りました。「追加」を押してください。', 'info'); }, 800);
   })();
+  function cardLink0(c) { return location.origin + location.pathname + '#card=' + b64u(utf8(JSON.stringify(c))); }
 
-  // ---------- 👥 友だち（版32）：QR・招待リンクで登録。LINE の友だち追加と同じ考え ----------
+  // ---------- 👥 友だちの画面 ----------
   function loadScript(src) {
     return new Promise(function (ok, ng) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { ng(new Error('部品を読み込めませんでした。電波を確かめてください。')); }; document.head.appendChild(s); });
   }
@@ -1120,13 +1169,16 @@
   function drawFriends() {
     var box = $('fr-list'); box.innerHTML = '';
     var l = friends();
-    if (!l.length) box.appendChild(el('p', 'hint', 'まだ友だちがいません。下の「👤 私の QR を出す」か「📷 相手の QR を読む」で追加してください。'));
+    if (!l.length) box.appendChild(el('p', 'hint', 'まだ友だちがいません。お互いに「👤 私の QR を出す」と「📷 相手の QR を読む」をしてください。'));
     l.forEach(function (f) {
-      var row = el('div', 'frrow'); row.appendChild(el('b', '', f.name + ' さん')); row.appendChild(el('span', 'hint', f.email));
+      var row = el('div', 'frrow'); row.appendChild(el('b', '', f.n + ' さん'));
+      row.appendChild(el('span', 'hint', f.mutual ? '✓ お互い登録済み' : '⏳ 相手にも、あなたの QR を読んでもらってください'));
       var x = el('button', 'frdel', '外す'); x.type = 'button';
       x.onclick = function () {
-        if (!confirm(f.name + ' さんを友だちから外しますか？（お互いの一覧から消えます）')) return;
-        relay('unfriend', { email: f.email }, null, null, true).then(function (j) { store.set('friends', JSON.stringify(j.friends || [])); drawFriends(); frSay(f.name + ' さんを外しました。'); }, function (e) { frSay(e.message); });
+        if (!confirm(f.n + ' さんを友だちから外しますか？（これからは渡すことも、受け取ることもしません）')) return;
+        var m = mbMe(); m.friends = (m.friends || []).filter(function (g) { return g.e !== f.e; }); m.removed = (m.removed || []).concat([f.e]).slice(-50); setMe(m, true);
+        drawFriends(); frSay(f.n + ' さんを外しました。');
+        if (hasToken()) saveMe(token).catch(function () {});
       };
       row.appendChild(x); box.appendChild(row);
     });
@@ -1134,42 +1186,54 @@
   function openFriends() {
     $('settings').hidden = true; $('share').hidden = true; $('friends').hidden = false;
     $('fr-qrbox').hidden = true; stopScan(); drawFriends();
-    if (!relayOn()) { frSay('先に、設定の「🔁 受け渡し係」に、会社から届いた設定用リンクを貼り付けてください。'); return; }
     if (!store.get('employee')) { frSay('先に、撮影者（社員名）を登録してください。'); return; }
-    frSay(hasToken() ? '' : '友だちの追加・一覧の更新には Google のログインが要ります（ボタンを押すとログイン画面が出ます）。');
-    if (hasToken()) relayHello(false).then(drawFriends, function (e) { frSay(e.message); });
+    frSay(window.GOOGLE_API_KEY ? 'お互いに、片方が「👤 私の QR を出す」、もう片方が「📷 相手の QR を読む」をします。終わったら入れ替わって、もう一度します。' : '受け取りの準備（API キー）がまだです。管理者に連絡してください（渡すことはできます）。');
+    mailPull(false);
   }
   $('open-friends').onclick = openFriends;
   $('share-friends').onclick = openFriends;
   $('fr-close').onclick = function () { stopScan(); $('friends').hidden = true; };
-  // 👤 私の QR：相手に読んでもらう（7日使える）。招待リンクとしてもコピーできる
+  // 👤 私の QR：相手に読んでもらう。招待リンクとしてもコピーできる（期限なし）
   var myInvite = '';
   $('fr-myqr').onclick = function () {
-    if (!relayOn()) return frSay('先に、受け渡し係の設定をしてください。');
-    stopScan(); frSay('QR を作っています…');
-    Promise.all([relay('invite', {}, null, null, true), window.qrcode ? null : loadScript('lib/qrcode.js')]).then(function (r) {
-      var code = r[0].code;
-      myInvite = inviteBase() + '#' + relayParams(store.get('relay_url'), store.get('relay_key')) + '&friend=' + code;
-      var qr = qrcode(0, 'M'); qr.addData(myInvite); qr.make();
-      $('fr-qr').innerHTML = ''; var im = new Image(); im.alt = '友だち追加の QR コード'; im.src = qr.createDataURL(5, 4); $('fr-qr').appendChild(im);
-      $('fr-qrcode').textContent = code.slice(0, 4) + ' ' + code.slice(4);
+    if (!store.get('employee')) return frSay('先に、撮影者（社員名）を登録してください。');
+    stopScan(); frSay('QR を作っています…（はじめては、ドライブに郵便受けを作ります）');
+    Promise.all([ensureMe(true), window.qrcode ? null : loadScript('lib/qrcode.js')]).then(function (r) {
+      if (!myEmail()) return new Promise(function (ok) { setTimeout(ok, 1200); }).then(function () { return r[0]; });
+      return r[0];
+    }).then(function (m) {
+      if (!myEmail()) throw new Error('Google アカウントのメールアドレスが分かりませんでした。もう一度押してください。');
+      myInvite = cardLink(m);
+      var qr = qrcode(0, 'L'); qr.addData(myInvite); qr.make();
+      $('fr-qr').innerHTML = ''; var im = new Image(); im.alt = '友だち追加の QR コード'; im.src = qr.createDataURL(4, 4); $('fr-qr').appendChild(im);
+      $('fr-qrcode').textContent = store.get('employee') + '（' + myEmail() + '）';
       $('fr-qrbox').hidden = false;
-      frSay('相手に、この QR を「📷 相手の QR を読む」で読んでもらってください。読まれると、お互いの友だちに入ります。');
-      return relayHello(false).then(drawFriends, function () {});
+      frSay('相手に、この QR を「📷 相手の QR を読む」で読んでもらってください。あなたも相手の QR を読むと「お互い登録済み」になります。');
     }).catch(function (e) { frSay(e.message); });
   };
   $('fr-copy').onclick = function () { if (myInvite) copyText(myInvite, '招待リンクをコピーしました。LINE などで相手に送ってください。相手は、アプリの「👥 友だち」の欄に貼り付けて「追加」を押します。', frSay); };
-  // 友だちになる
+  function copyText(t, okMsg, say) {
+    function done() { say(okMsg); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { prompt('このリンクをコピーしてください', t); });
+    else prompt('このリンクをコピーしてください', t);
+  }
+  // 相手の名刺を読んで友だちにする → 自分の郵便受けに、相手あての「あいさつ」を入れる
   function joinFriend(text) {
-    var x = readLink(text);
-    if (!x.code) return frSay('友だち追加の QR・リンクではありません。');
-    if (x.url && !relayOn()) takeRelaySettings(x);
-    if (!relayOn()) return frSay('先に、受け渡し係の設定をしてください。');
+    var c = readCard(text);
+    if (!c) return frSay('友だち追加の QR・招待リンクではありません。');
     frSay('友だちに追加しています…');
-    relay('join', { code: x.code }, null, null, true).then(function (j) {
-      store.set('friends', JSON.stringify(j.friends || [])); store.del('pending_friend'); $('fr-code').value = '';
-      drawFriends(); frSay(j.friend.name + ' さんと友だちになりました。「📲 人に渡す」で名前を押すと渡せます。');
-      relayHello(false).catch(function () {});
+    ensureMe(true).then(function (m) {
+      if (c.e === myEmail()) throw new Error('これは自分の QR・リンクです。相手のものを読んでください。');
+      var old = (m.friends || []).filter(function (f) { return f.e === c.e; })[0];
+      var f = { n: c.n || c.e.split('@')[0], e: c.e, o: c.o, k: c.k, mutual: !!(old && old.mutual && old.k.x === c.k.x) };
+      m.friends = (m.friends || []).filter(function (g) { return g.e !== c.e; }).concat([f]);
+      m.removed = (m.removed || []).filter(function (e) { return e !== c.e; });
+      setMe(m, true);
+      return helloEntry(f).then(function (h) { return outboxAdd(token, [h]); }).then(function () { return saveMe(token); }).then(function () { return f; });
+    }).then(function (f) {
+      $('fr-code').value = ''; drawFriends();
+      frSay(f.n + ' さんを登録しました。' + (f.mutual ? 'お互い登録済みです。' : '相手にも、あなたの QR を読んでもらってください。'));
+      lastPull = 0; mailPull(false);
     }, function (e) { frSay(e.message); });
   }
   $('fr-add').onclick = function () { joinFriend($('fr-code').value); };
@@ -1181,14 +1245,12 @@
     $('fr-scanbox').hidden = true;
   }
   function readQR(src, w, h) {
-    var c = document.createElement('canvas'), k = Math.min(1, 900 / Math.max(w, h)); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    var c = document.createElement('canvas'), k = Math.min(1, 1000 / Math.max(w, h)); c.width = Math.round(w * k); c.height = Math.round(h * k);
     var x = c.getContext('2d'); x.drawImage(src, 0, 0, c.width, c.height);
     var d = x.getImageData(0, 0, c.width, c.height), r = jsQR(d.data, c.width, c.height);
     return r && r.data;
   }
   $('fr-scan').onclick = function () {
-    if (!relayOn()) return frSay('先に、受け渡し係の設定をしてください。');
-    if (!hasToken()) { getToken().then(function () { $('fr-scan').click(); }, function (e) { frSay(e.message); }); return; }
     $('fr-qrbox').hidden = true; $('fr-scanbox').hidden = false; frSay('相手の QR を、枠の中に写してください。');
     var ready = window.jsQR ? Promise.resolve() : loadScript('lib/jsQR.js');
     ready.then(function () {
@@ -1202,7 +1264,7 @@
         if (t) { stopScan(); joinFriend(t); }
       }, 300);
     }).catch(function (e) {
-      frSay(e && e.message === 'nocam' || (e && e.name) ? 'カメラを使えませんでした。「🖼 写真で読む」で相手の QR を撮ってください。' : e.message);
+      frSay(e && (e.message === 'nocam' || e.name) ? 'カメラを使えませんでした。「🖼 写真で読む」で相手の QR を撮ってください。' : e.message);
     });
   };
   $('fr-photo').onchange = function () {
@@ -1214,46 +1276,43 @@
     }, function (e) { frSay(e.message || '写真を読めませんでした。'); });
   };
 
-  // 渡す画面：友だちの名前のボタン（自分の別の端末も選べる）
+  // ---------- 渡す：友だちの名前を押す ----------
   function showRelayNames() {
-    var on = relayOn() && !!store.get('employee');
-    $('relay-to').hidden = !on; $('share-filehelp').hidden = on;
-    if (!on) return;
-    var box = $('relay-names');
-    function draw() {
-      box.innerHTML = '';
-      friends().forEach(function (f) { box.appendChild(nameBtn(f.email, f.name + ' さん', '')); });
-      box.appendChild(nameBtn('', '自分の別の端末（iPad など）', 'me'));
-      $('relay-none').hidden = friends().length > 0;
-    }
-    draw();
-    if (hasToken()) relayHello(false).then(draw, function () {});
+    var box = $('relay-names'), l = friends();
+    $('relay-to').hidden = false; $('share-filehelp').hidden = l.some(function (f) { return f.mutual; });
+    box.innerHTML = '';
+    l.forEach(function (f) {
+      var b = el('button', f.mutual ? '' : 'wait', f.n + ' さん' + (f.mutual ? '' : '（相手の登録待ち）')); b.type = 'button';
+      b.onclick = function () {
+        if (!f.mutual) { show(f.n + ' さんが、まだあなたの QR を読んでいません。読んでもらうと渡せるようになります。', 'err'); return; }
+        mailSend(f);
+      };
+      box.appendChild(b);
+    });
+    $('relay-none').hidden = l.length > 0;
   }
-  function nameBtn(to, label, cls) {
-    var b = el('button', cls, label); b.type = 'button';
-    b.onclick = function () { relaySend(to || store.get('my_email'), label); };
-    return b;
-  }
-  function relaySend(to, label) {
-    var items = shareItems.slice(), dev = devId(), i = 0;
+  function mailSend(f) {
+    var items = shareItems.slice(), i = 0, entries = [], label = f.n + ' さん';
     if (!items.length) return;
-    if (!to) { // 自分のメールアドレスがまだ分からない（初めて）
-      return relayHello(true).then(function () { relaySend(store.get('my_email'), label); }, function (e) { show(e.message, 'err'); });
-    }
     $('share').hidden = true;
     show(label + ' に渡しています…（0 / ' + items.length + '枚）', 'info');
-    function next() {
-      if (i >= items.length) return Promise.resolve();
-      var x = items[i];
-      $('msg').textContent = label + ' に渡しています…（' + (i + 1) + ' / ' + items.length + '枚）';
-      var item = { id: x.id, site: x.site, employee: x.employee, shot: x.shot, created: x.created, comment: x.comment, note: shareNotes[x.site] || '', photo: x.photo };
-      return relay('put', { item: item, to: to, dev: dev }, null, null, i === 0).then(function () { i++; return next(); });
-    }
-    next().then(function () {
+    var key;
+    ensureMe(true).then(function () { return pairKey(f); }).then(function (k) {
+      key = k;
+      return seq(items, function (x, n) {
+        $('msg').textContent = label + ' に渡しています…（' + (n + 1) + ' / ' + items.length + '枚）';
+        return enc(key, bytes(x.photo)).then(function (c) {
+          return upMulti(token, { name: 'p' + rid() + '.bin', parents: [mbMe().folder], mimeType: 'application/octet-stream' }, c, 'application/octet-stream');
+        }).then(function (up) {
+          var meta = { t: 'photo', id: x.id, site: x.site, employee: x.employee, shot: x.shot, created: x.created, comment: x.comment, note: shareNotes[x.site] || '', from: store.get('employee') };
+          return enc(key, utf8(JSON.stringify(meta))).then(function (c) { entries.push({ i: rid(), at: Date.now(), m: b64u(c), p: up.id }); i++; });
+        });
+      });
+    }).then(function () { return outboxAdd(token, entries); }).then(function () {
       sel = {}; renderPast();
-      show(label + ' に ' + items.length + '枚 渡しました。相手が現場フォトを開くと、自動で入ります。', 'good');
+      show(label + ' に ' + items.length + '枚 渡しました。相手が現場フォトを開くと、自動で入ります（' + MB_DAYS + '日間）。', 'good');
     }, function (e) {
-      show((i ? i + '枚は渡しました。' : '') + e.message + '（残りは、もう一度「📲 人に渡す」を押してください）', 'err');
+      show(e.message + '（もう一度「📲 人に渡す」を押してください）', 'err');
     });
   }
 
@@ -1297,51 +1356,59 @@
   }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
-  // 自動で受け取る：アプリを開いたとき・戻ってきたとき・同期のあとに、自分あての写真を取りに行く（ログインが切れていれば待つ）
+  // ---------- 受け取る：友だちの郵便受けを見に行く（開いたとき・戻ったとき・同期のあと。ログインは要らない） ----------
   var pulling = false, lastPull = 0;
-  function relayPull(force) {
-    if (!relayOn() || !store.get('employee') || pulling || navigator.onLine === false || !hasToken() || !$('clash').hidden) return;
+  function mailPull(force) {
+    var l = friends();
+    if (!l.length || !mbMe() || !mbMe().priv || !store.get('employee') || pulling || navigator.onLine === false || !$('clash').hidden || !window.GOOGLE_API_KEY) return;
     if (!force && Date.now() - lastPull < 20000) return;
     pulling = true; lastPull = Date.now();
-    var dev = devId(), got = 0, froms = [], list = [], have = {};
-    relayHello(false).then(function () {
-      return relay('list', { dev: dev });
-    }).then(function (j) {
-      list = j.items || [];
-      if (!list.length) return;
-      recs.forEach(function (r) { have[r.id] = 1; });
-      show(list.length + '枚 届いています。受け取っています…', 'info');
-      // 先に写真を全部取り出してから、現場名がぶつかるか聞く
-      return seq(list, function (m, k) {
-        $('msg').textContent = '受け取っています…（' + (k + 1) + ' / ' + list.length + '枚）';
-        if (have[m.id]) return;
-        return relay('get', { metaId: m.metaId }).then(function (g) { m.photo = g.photo; }, function () {});
-      }).then(function () {
-        var fresh = list.filter(function (m) { return m.photo && !have[m.id]; });
-        return resolveSites(fresh).then(function () {
-          return seq(fresh, function (m) {
-            var nt = {}; if (m.note) nt[m.site] = m.note;
-            return takeIn([m], nt, m.from, '', have).then(function (r) { got += r.fresh; if (r.fresh && m.from && froms.indexOf(m.from) < 0) froms.push(m.from); });
+    var taken = jget('mb_taken', {}), have = {}, got = [], froms = [], hello = false;
+    recs.forEach(function (r) { have[r.id] = 1; });
+    seq(l, function (f) {
+      return pubGet(f.o).then(function (buf) {
+        var j = {}; try { j = JSON.parse(deutf8(new Uint8Array(buf))); } catch (e) {}
+        return pairKey(f).then(function (key) {
+          return seq((j.items || []).filter(function (x) { return !taken[x.i]; }), function (x) {
+            return dec(key, unb64u(x.m)).then(function (p) {
+              var m = JSON.parse(deutf8(p));
+              if (m.t === 'hello') { if (!f.mutual) { f.mutual = true; hello = true; } taken[x.i] = x.at; return; }
+              if (m.t !== 'photo' || !m.id) { taken[x.i] = x.at; return; }
+              if (have[m.id]) { taken[x.i] = x.at; return; }
+              return pubGet(x.p).then(function (b) { return dec(key, new Uint8Array(b)); }).then(function (ph) {
+                m.photo = b64of(ph.buffer); m.from = m.from || f.n; m._i = x.i; m._at = x.at; got.push(m);
+              }, function () {});
+            }, function () { taken[x.i] = x.at; }); // 自分あてでない（鍵が合わない）
           });
         });
-      }).then(function () {
-        return seq(list, function (m) { if (m.photo || have[m.id]) return relay('done', { metaId: m.metaId, dev: dev }).catch(function () {}); });
-      });
+      }, function () {}); // 郵便受けを読めない友だちは飛ばす
     }).then(function () {
+      if (hello) { var m = mbMe(); m.friends = l; setMe(m, true); if (hasToken()) saveMe(token).catch(function () {}); if (!$('friends').hidden) drawFriends(); }
+      if (!got.length) return 0;
+      return resolveSites(got).then(function () {
+        var n = 0;
+        return seq(got, function (m) {
+          var nt = {}; if (m.note) nt[m.site] = m.note;
+          return takeIn([m], nt, m.from, '', have).then(function (r) { n += r.fresh; taken[m._i] = m._at; if (r.fresh && froms.indexOf(m.from) < 0) froms.push(m.from); });
+        }).then(function () { return n; });
+      });
+    }).then(function (n) {
+      var old = Date.now() - 40 * 86400000; Object.keys(taken).forEach(function (k) { if (taken[k] < old) delete taken[k]; });
+      store.set('mb_taken', JSON.stringify(taken));
       pulling = false;
-      if (!got) { if ($('msg').className.indexOf('info') >= 0 && /受け取って|届いて/.test($('msg').textContent)) hideMsg(); return; }
+      if (!n) return;
       return loadRecords().then(function () {
         if (!$('v-past').hidden) renderPast();
         if (curSite) $('site-note').value = noteOf(curSite);
-        show((froms.length ? froms.join('・') + ' さんから ' : '') + got + '枚 届きました。「過去の写真」で見られます。', 'good');
+        show((froms.length ? froms.join('・') + ' さんから ' : '') + n + '枚 届きました。「過去の写真」で見られます。', 'good');
       });
-    }, function (e) {
-      pulling = false; $('clash').hidden = true;
-      if (force) show(e.message, 'err');
-    });
+    }, function (e) { pulling = false; $('clash').hidden = true; if (force) show(e.message, 'err'); });
   }
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') relayPull(false); });
-  setInterval(function () { if (document.visibilityState === 'visible') relayPull(false); }, 60000);
+  var relayPull = mailPull;
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') mailPull(false); });
+  setInterval(function () { if (document.visibilityState === 'visible') mailPull(false); }, 60000);
+  // 同期のときに、この端末で変えた友だちの一覧をドライブへ。ほかの端末で変えた分も取り込む
+  function meSync() { if (hasToken() && (store.get('mb_dirty') || !mbMe())) return ensureMe(false).catch(function () {}); }
 
   // ---------- 報告書PDF（版15） ----------
   // 選んだ写真で、事務所の報告書と同じ形（A4縦・1ページに3枚）の PDF を携帯の中で作る。
