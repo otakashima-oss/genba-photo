@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版28）
+/* 現場写真：画面の動き（版29）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -131,6 +131,14 @@
     var n = notes(); v = String(v || '').slice(0, 2000);
     if (v.trim()) n[site] = v; else delete n[site];
     store.set('site_notes', JSON.stringify(n));
+  }
+  // 現場ごと消す（版29）：現場リストの名前と現場のコメントも消し、撮るときのリストに出さない
+  function forgetSites(list) {
+    if (!list.length) return;
+    store.set('sites', JSON.stringify(sites().filter(function (x) { return list.indexOf(x) < 0; })));
+    var n = notes(); list.forEach(function (s) { delete n[s]; }); store.set('site_notes', JSON.stringify(n));
+    if (list.indexOf(curSite) >= 0) { curSite = ''; try { sessionStorage.removeItem('cur_site'); } catch (e) {} }
+    if (list.indexOf(openSite) >= 0) openSite = '';
   }
 
   var curSite = ''; // いま撮っている現場（空なら現場リスト）。カメラから戻って画面が読み直されたときだけ続きにする
@@ -538,8 +546,12 @@
   $('sel-del').onclick = function () {
     var ids = selIds(); if (!ids.length) return;
     var unsent = recs.filter(function (r) { return sel[r.id] && !r.sentAt; }).length;
-    if (!confirm('選んだ ' + ids.length + ' 枚を、この携帯から消します。元に戻せません。' + (unsent ? '\n\n※ この中に、まだ送っていない写真が ' + unsent + ' 枚あります。消すと、どこにも残りません。' : '') + '\n\n消しますか？')) return;
-    removeRecords(ids).then(function () { show(ids.length + ' 枚を消しました。', 'good'); }, function () { show('消せませんでした。もう一度お試しください。', 'err'); });
+    // 写真が全部消える現場は、現場ごと消す（版29）
+    var whole = []; recs.forEach(function (r) { if (whole.indexOf(r.site) < 0 && recs.every(function (x) { return x.site !== r.site || sel[x.id]; })) whole.push(r.site); });
+    var wmsg = whole.length ? '\n\n次の現場は写真が全部なくなるので、現場ごと消します（撮るときの現場リストにも出なくなり、現場のコメントも消えます）：\n・' + whole.join('\n・') : '';
+    if (!confirm('選んだ ' + ids.length + ' 枚を、この携帯から消します。元に戻せません。' + wmsg + (unsent ? '\n\n※ この中に、まだ送っていない写真が ' + unsent + ' 枚あります。消すと、どこにも残りません。' : '') + '\n\n消しますか？')) return;
+    forgetSites(whole);
+    removeRecords(ids).then(function () { show(ids.length + ' 枚を消しました。' + (whole.length ? '現場 ' + whole.length + ' か所も消しました。' : ''), 'good'); renderSiteList(); }, function () { show('消せませんでした。もう一度お試しください。', 'err'); });
   };
 
   // ---------- 写真を大きく見る ----------
