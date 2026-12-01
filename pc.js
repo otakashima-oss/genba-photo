@@ -1,4 +1,4 @@
-/* 現場写真 パソコン版（版27）
+/* 現場写真 パソコン版（版31）
    - Google ドライブの「現場写真（アプリ）」フォルダの中に、現場ごとのフォルダを作って写真を分ける（携帯は今までどおり、この親フォルダに送る）
    - 携帯の「ドライブ受取」は appProperties（genba=v1）で探すので、フォルダを分けても受け取れる
    - 現場の一覧・写真・コメントの直し・現場のコメント・選ぶ・保存・消す・新しい現場・パソコンから写真を追加
@@ -116,8 +116,15 @@
     });
   }
   function saveInfo(site) {
-    var body = JSON.stringify(infos[site] || {});
+    var body;
     return siteFolder(site).then(function (fid) {
+      var f = folders[site];
+      return (f.infoId ? api(G + '/' + f.infoId + '?alt=media').catch(function () { return {}; }) : Promise.resolve({})).then(function (rj) {
+        var cur = infos[site] = infos[site] || {};
+        if (rj && (Number(rj.noteAt) || 0) > (Number(cur.noteAt) || 0)) { cur.note = rj.note; cur.noteAt = rj.noteAt; }
+        body = JSON.stringify(cur); return fid;
+      });
+    }).then(function (fid) {
       var f = folders[site];
       if (f.infoId) return api('https://www.googleapis.com/upload/drive/v3/files/' + f.infoId + '?uploadType=media', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: body });
       var bd = 'genbainfo' + newKey(), meta = { name: INFO_NAME, parents: [fid], mimeType: 'application/json', appProperties: { genbaInfo: '1' } };
@@ -130,9 +137,9 @@
 
   // 読み込み：親フォルダ → 現場のフォルダ → 写真。親フォルダに直接ある写真は、現場のフォルダへ移す（整理）
   var loading = false;
-  function loadAll() {
+  function loadAll(quiet) {
     if (loading) return Promise.resolve(); loading = true;
-    show('ドライブを読んでいます…', 'stay');
+    if (!quiet) show('ドライブを読んでいます…', 'stay');
     return findRoot().then(function (id) {
       root = id;
       return listAll("appProperties has { key='genbaSite' and value='1' } and trashed=false", 'id,name,description');
@@ -284,7 +291,7 @@
   var noteTimer;
   $('site-note').addEventListener('input', function () {
     clearTimeout(noteTimer); var s = cur, v = $('site-note').value;
-    noteTimer = setTimeout(function () { infos[s] = infos[s] || {}; infos[s].note = v; saveInfo(s).then(function () { show('現場のコメントを保存しました。', 'good'); }, function (e) { show(e.message, 'err'); }); }, 1200);
+    noteTimer = setTimeout(function () { infos[s] = infos[s] || {}; infos[s].note = v; infos[s].noteAt = Date.now(); saveInfo(s).then(function () { show('現場のコメントを保存しました。', 'good'); }, function (e) { show(e.message, 'err'); }); }, 1200);
   });
 
   // パソコンの写真を追加（携帯と同じ形でドライブに入れる。携帯の「ドライブ受取」でも受け取れる）
@@ -332,7 +339,7 @@
     clearTimeout(vTimer);
     var p = shown[vIdx]; if (!p) return Promise.resolve();
     var v = $('v-comment').value.slice(0, 2000); if (v === p.comment) return Promise.resolve();
-    p.comment = v; p.desc.comment = v;
+    p.comment = v; p.desc.comment = v; p.desc.commentAt = Date.now(); // 後から直したほうを残す（版31）
     return api(G + '/' + p.fileId + '?fields=id', jsonOpt('PATCH', { description: JSON.stringify(p.desc) })).then(function () { show('コメントを保存しました。', 'good'); }, function (e) { show(e.message, 'err'); });
   }
   function closeViewer() { saveViewerComment(); $('viewer').hidden = true; vIdx = -1; renderGrid(); }
@@ -520,5 +527,13 @@
     getToken(true).then(afterLogin, function (e) { show(e.message, 'err'); });
   };
   $('reload').onclick = function () { loadAll(); };
+  // 開いている間、3分ごとに読み直す（携帯で撮った・直した・消したものを出す。版31）。写真を見ている・書類を直している・入力中は待つ
+  function autoReload() {
+    if (!hasToken() || loading || document.visibilityState !== 'visible' || !$('viewer').hidden || !$('doced').hidden) return;
+    var a = document.activeElement; if (a && /INPUT|TEXTAREA/.test(a.tagName)) return;
+    loadAll(true);
+  }
+  setInterval(autoReload, 180000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') autoReload(); });
   if (hasToken()) afterLogin();
 })();

@@ -1,4 +1,4 @@
-/* 現場写真：画面の動き（版30）
+/* 現場写真：画面の動き（版31）
    撮る：
    1. 現場名を入れる（前に使った現場名はボタンで選べる）
    2. 写真を撮る（アルバムからは複数枚選べる）→ 一覧に足す。長い辺 1600px の JPEG に縮める。撮影日時は写真の情報（EXIF）から読む
@@ -131,11 +131,14 @@
     var n = notes(); v = String(v || '').slice(0, 2000);
     if (v.trim()) n[site] = v; else delete n[site];
     store.set('site_notes', JSON.stringify(n));
+    var at = jget('note_at', {}); at[site] = Date.now(); store.set('note_at', JSON.stringify(at));
     markNote(site);
   }
   // 現場ごと消す（版29）：現場リストの名前と現場のコメントも消し、撮るときのリストに出さない
-  function forgetSites(list) {
+  function forgetSites(list, local) {
     if (!list.length) return;
+    if (!local) { var sq = jget('site_del', []); list.forEach(function (s) { if (sq.indexOf(s) < 0) sq.push(s); }); store.set('site_del', JSON.stringify(sq)); }
+    store.set('note_dirty', JSON.stringify(noteDirty().filter(function (s) { return list.indexOf(s) < 0; })));
     store.set('sites', JSON.stringify(sites().filter(function (x) { return list.indexOf(x) < 0; })));
     var n = notes(); list.forEach(function (s) { delete n[s]; }); store.set('site_notes', JSON.stringify(n));
     if (list.indexOf(curSite) >= 0) { curSite = ''; try { sessionStorage.removeItem('cur_site'); } catch (e) {} }
@@ -294,7 +297,7 @@
   function saveComment(r, v) {
     v = String(v || '').slice(0, 2000);
     if (v === (r.comment || '')) return Promise.resolve();
-    r.comment = v; if (r.fileId) r.dirty = 1; scheduleSync(5000); return idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
+    r.comment = v; r.commentAt = Date.now(); if (r.fileId) r.dirty = 1; scheduleSync(5000); return idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
   }
   function render() {
     var list = $('list');
@@ -548,7 +551,7 @@
     var unsent = recs.filter(function (r) { return sel[r.id] && !r.sentAt; }).length;
     // 写真が全部消える現場は、現場ごと消す（版29）
     var whole = []; recs.forEach(function (r) { if (whole.indexOf(r.site) < 0 && recs.every(function (x) { return x.site !== r.site || sel[x.id]; })) whole.push(r.site); });
-    var wmsg = whole.length ? '\n\n次の現場は写真が全部なくなるので、現場ごと消します（撮るときの現場リストにも出なくなり、現場のコメントも消えます）：\n・' + whole.join('\n・') : '';
+    var wmsg = whole.length ? '\n\n次の現場は写真が全部なくなるので、現場ごと消します（撮るときの現場リストにも出なくなります。現場のコメントと、ドライブの現場のフォルダ（パソコン版で作った書類も）も消えます。ドライブのゴミ箱には30日残ります）：\n・' + whole.join('\n・') : '';
     if (!confirm('選んだ ' + ids.length + ' 枚を、携帯とドライブの両方から消します（ドライブのゴミ箱に30日残ります）。' + wmsg + (unsent ? '\n\n※ この中に、まだドライブに入っていない写真が ' + unsent + ' 枚あります。この写真は、どこにも残りません。' : '') + '\n\n消しますか？')) return;
     queueDel(recs.filter(function (r) { return sel[r.id]; }));
     forgetSites(whole);
@@ -581,7 +584,7 @@
     var r = vRec(); if (!r) return;
     var v = $('v-comment').value.slice(0, 2000);
     if (v === (r.comment || '')) return;
-    r.comment = v; if (r.fileId) r.dirty = 1; scheduleSync(5000); idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
+    r.comment = v; r.commentAt = Date.now(); if (r.fileId) r.dirty = 1; scheduleSync(5000); idb.putRecord(r).catch(function () { show('コメントを保存できませんでした。', 'err'); });
   }
   $('v-comment').addEventListener('input', function () { clearTimeout(vTimer); vTimer = setTimeout(saveViewerComment, 500); });
   $('v-comment').addEventListener('blur', saveViewerComment);
@@ -783,8 +786,29 @@
     var q = delQueue(); list.forEach(function (r) { if (r && (r.fileId || r.sentAt) && q.indexOf(r.id) < 0) q.push(r.id); });
     store.set('del_queue', JSON.stringify(q)); scheduleSync();
   }
+  // ドライブの一覧（何ページでも）
+  function listQ(tk, q, fields, page) {
+    return api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&pageSize=200&fields=nextPageToken,files(' + fields + ')' + (page ? '&pageToken=' + page : ''), { headers: { 'Authorization': 'Bearer ' + tk } })
+      .then(function (j) { var l = j.files || []; return j.nextPageToken ? listQ(tk, q, fields, j.nextPageToken).then(function (m) { return l.concat(m); }) : l; });
+  }
+  // 現場の情報.json を書く（なければ現場のフォルダ・ファイルを作る。パソコン版と同じ形）
+  function writeInfo(tk, site, obj, inf, folderBySite) {
+    var H = { 'Authorization': 'Bearer ' + tk }, body = JSON.stringify(obj);
+    if (inf) return api('https://www.googleapis.com/upload/drive/v3/files/' + inf.id + '?uploadType=media&fields=id,modifiedTime', { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: body });
+    var fp = folderBySite[site] ? Promise.resolve(folderBySite[site]) : folderId(tk).then(function (root) {
+      return api('https://www.googleapis.com/drive/v3/files?fields=id', { method: 'POST', headers: { 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: safeName(site) || '現場名なし', mimeType: 'application/vnd.google-apps.folder', parents: [root], description: site, appProperties: { genbaSite: '1' } }) })
+        .then(function (f) { folderBySite[site] = f.id; return f.id; });
+    });
+    return fp.then(function (fid) {
+      var bd = 'genbainfo' + newKey(), meta = { name: '現場の情報.json', parents: [fid], mimeType: 'application/json', appProperties: { genbaInfo: '1' } };
+      return api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime', {
+        method: 'POST', headers: { 'Authorization': H.Authorization, 'Content-Type': 'multipart/related; boundary=' + bd },
+        body: '--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + bd + '\r\nContent-Type: application/json\r\n\r\n' + body + '\r\n--' + bd + '--\r\n'
+      });
+    });
+  }
   function seq(list, fn) { return list.reduce(function (p, x, i) { return p.then(function () { return fn(x, i); }); }, Promise.resolve()); }
-  function descOf(r) { return JSON.stringify({ id: r.id, site: r.site, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment || '', note: noteOf(r.site) }); }
+  function descOf(r) { return JSON.stringify({ id: r.id, site: r.site, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment || '', commentAt: r.commentAt || 0, note: noteOf(r.site) }); }
   function patchFile(tk, id, body) {
     return api('https://www.googleapis.com/drive/v3/files/' + id + '?fields=id', { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .catch(function (e) { if (e.status === 404) return null; throw e; });
@@ -802,8 +826,14 @@
     if (navigator.onLine === false) { syncShow('off'); if (interactive) show('電波がありません。写真は携帯にためておき、電波が戻ったら自動でドライブに入れます。', 'info'); return; }
     if (!hasToken() && !interactive) { syncShow('login'); return; }
     syncing = true; syncShow('run');
-    var tk, byRid = {}, patched = {}, st = { up: 0, down: 0, del: 0, gone: 0, fix: 0 }, changed = false, warn = '';
-    getToken().then(function (t) { tk = t; return driveList(tk); }).then(function (files) {
+    var tk, byRid = {}, patched = {}, st = { up: 0, down: 0, del: 0, gone: 0, fix: 0 }, changed = false, warn = '', folderBySite = {}, infoBySite = {};
+    getToken().then(function (t) {
+      tk = t;
+      return Promise.all([driveList(tk), listQ(tk, "appProperties has { key='genbaSite' and value='1' } and trashed=false", 'id,name,description'), listQ(tk, "appProperties has { key='genbaInfo' and value='1' } and trashed=false", 'id,parents,modifiedTime')]);
+    }).then(function (all) {
+      var files = all[0], fsite = {};
+      all[1].forEach(function (f) { var s = f.description || f.name; folderBySite[s] = f.id; fsite[f.id] = s; });
+      all[2].forEach(function (f) { var s = fsite[(f.parents || [])[0]]; if (s) infoBySite[s] = f; });
       files.forEach(function (f) {
         var rid = f.appProperties && f.appProperties.rid;
         if (!rid) { try { rid = JSON.parse(f.description || '{}').id; } catch (e) {} }
@@ -814,7 +844,16 @@
       return seq(q, function (rid) {
         var f = byRid[rid]; if (!f) return;
         return patchFile(tk, f.id, { trashed: true }).then(function () { delete byRid[rid]; st.del++; });
-      }).then(function () { store.set('del_queue', JSON.stringify(delQueue().filter(function (x) { return q.indexOf(x) < 0; }))); });
+      }).then(function () { store.set('del_queue', JSON.stringify(delQueue().filter(function (x) { return q.indexOf(x) < 0; }))); }).then(function () {
+        // 現場ごと消した（版31）：ドライブの現場のフォルダ（パソコン版で作った書類も）をゴミ箱へ。消したほうを優先
+        var sq = jget('site_del', []);
+        return seq(sq, function (site) {
+          Object.keys(byRid).forEach(function (rid) { var d = {}; try { d = JSON.parse(byRid[rid].description || '{}'); } catch (e) {} if (d.site === site) { delete byRid[rid]; } });
+          delete infoBySite[site];
+          var fid = folderBySite[site]; delete folderBySite[site];
+          return fid ? patchFile(tk, fid, { trashed: true }).then(function () { st.del++; }) : null;
+        }).then(function () { store.set('site_del', JSON.stringify(jget('site_del', []).filter(function (s) { return sq.indexOf(s) < 0; }))); });
+      });
     }).then(function () {
       // 2. まだドライブにない写真 → 送る（もう入っていれば、つなぐだけ）
       return seq(recs.filter(function (r) { return !r.fileId; }), function (r) {
@@ -833,11 +872,12 @@
         });
       });
     }).then(function () {
-      // 3. 直したコメント・現場のコメント → ドライブへ
-      var nd = noteDirty();
-      return seq(recs.filter(function (r) { return r.fileId && !patched[r.id] && (r.dirty || nd.indexOf(r.site) >= 0); }), function (r) {
+      // 3. 直したコメント → ドライブへ。ドライブのほうが後から直されていれば、そちらを残す（後優先、版31）
+      return seq(recs.filter(function (r) { return r.fileId && r.dirty && !patched[r.id] && byRid[r.id]; }), function (r) {
+        var d = {}; try { d = JSON.parse(byRid[r.id].description || '{}'); } catch (e) {}
+        if ((Number(d.commentAt) || 0) > (Number(r.commentAt) || 0)) { r.comment = String(d.comment || '').slice(0, 2000); r.commentAt = Number(d.commentAt); delete r.dirty; patched[r.id] = 1; changed = true; st.fix++; return idb.putRecord(r); }
         return patchFile(tk, r.fileId, { description: descOf(r) }).then(function () { delete r.dirty; patched[r.id] = 1; st.fix++; return idb.putRecord(r); });
-      }).then(function () { store.set('note_dirty', JSON.stringify(noteDirty().filter(function (s) { return nd.indexOf(s) < 0; }))); });
+      });
     }).then(function () {
       // 4. ドライブの変更を携帯へ
       var have = {}, gone = [], ups = [], linked = 0;
@@ -847,14 +887,22 @@
         if (!f) { gone.push(r.id); return; }
         if (patched[r.id] || r.dirty || !f.description) return;
         var d = {}; try { d = JSON.parse(f.description); } catch (e) { return; }
-        if (typeof d.comment === 'string' && d.comment !== (r.comment || '')) { r.comment = d.comment.slice(0, 2000); ups.push(r); }
+        if (typeof d.comment === 'string' && d.comment !== (r.comment || '')) { r.comment = d.comment.slice(0, 2000); r.commentAt = Number(d.commentAt) || Date.now(); ups.push(r); }
       });
       // 別のアカウントでログインしたときなどに、携帯の写真をまとめて消さないための歯止め
       if (gone.length > 5 && gone.length > linked / 2) { warn = 'ドライブから写真 ' + gone.length + ' 枚が見つかりません。いつもと違う Google アカウントでログインしていませんか？（携帯の写真は消していません）'; gone = []; }
       var dq = delQueue(), todo = [];
       Object.keys(byRid).forEach(function (rid) { if (!have[rid] && dq.indexOf(rid) < 0) todo.push(byRid[rid]); });
       return seq(ups, function (r) { st.fix++; changed = true; return idb.putRecord(r); })
-        .then(function () { if (gone.length) { st.gone = gone.length; changed = true; gone.forEach(function (id) { delete sel[id]; }); return idb.removeAll(gone); } })
+        .then(function () {
+          if (!gone.length) return;
+          st.gone = gone.length; changed = true; gone.forEach(function (id) { delete sel[id]; });
+          var gs = []; recs.forEach(function (r) { if (gone.indexOf(r.id) >= 0 && gs.indexOf(r.site) < 0) gs.push(r.site); });
+          return idb.removeAll(gone).then(function () {
+            var left = {}; recs.forEach(function (r) { if (gone.indexOf(r.id) < 0) left[r.site] = 1; });
+            forgetSites(gs.filter(function (s) { return !left[s] && !folderBySite[s]; }), true);
+          });
+        })
         .then(function () {
           if (!todo.length) return;
           var items = [], nts = {}, mineNotes = notes();
@@ -874,6 +922,32 @@
             return idb.allRecords().then(function (l) { return seq(l.filter(function (x) { return !x.fileId && byRid[x.id]; }), function (x) { x.fileId = byRid[x.id].id; return idb.putRecord(x); }); });
           });
         });
+    }).then(function () {
+      // 5. 現場のコメント（版31）：ドライブの「現場の情報.json」（パソコン版と同じ所）で、後から直したほうを残す
+      var nd = noteDirty(), seen = jget('info_seen', {}), at = jget('note_at', {});
+      var list = nd.slice(); Object.keys(infoBySite).forEach(function (s) { if (list.indexOf(s) < 0) list.push(s); });
+      return seq(list, function (site) {
+        var inf = infoBySite[site], dirty = nd.indexOf(site) >= 0;
+        if (!dirty && inf && seen[inf.id] === inf.modifiedTime) return;
+        var getR = inf ? fetch('https://www.googleapis.com/drive/v3/files/' + inf.id + '?alt=media', { headers: { 'Authorization': 'Bearer ' + tk } }).then(function (res) { return res.ok ? res.json() : {}; }).catch(function () { return {}; }) : Promise.resolve({});
+        return getR.then(function (rj) {
+          rj = rj && typeof rj === 'object' ? rj : {};
+          var rAt = Number(rj.noteAt) || 0, lAt = Number(at[site]) || 0;
+          if (dirty && lAt >= rAt) { // 携帯のほうが新しい → ドライブへ
+            rj.note = noteOf(site); rj.noteAt = lAt || Date.now();
+            return writeInfo(tk, site, rj, inf, folderBySite).then(function (w) { if (w && w.id) seen[w.id] = w.modifiedTime; st.fix++; });
+          }
+          if (rj.note != null && String(rj.note) !== noteOf(site)) { // ドライブのほうが新しい → 携帯へ（送り返さない）
+            var n = notes(); if (String(rj.note).trim()) n[site] = String(rj.note).slice(0, 2000); else delete n[site];
+            store.set('site_notes', JSON.stringify(n)); at[site] = rAt; store.set('note_at', JSON.stringify(at)); changed = true; st.fix++;
+            if (site === curSite && document.activeElement !== $('site-note')) $('site-note').value = noteOf(site);
+          }
+          if (inf) seen[inf.id] = inf.modifiedTime;
+        });
+      }).then(function () {
+        store.set('info_seen', JSON.stringify(seen));
+        store.set('note_dirty', JSON.stringify(noteDirty().filter(function (s) { return nd.indexOf(s) < 0; })));
+      });
     }).then(function () { return null; }, function (e) { return e || new Error('同期できませんでした。'); }).then(function (err) {
       syncing = false;
       var after = changed ? loadRecords().then(function () { if (!$('v-past').hidden) renderPast(); else if (curSite && !document.activeElement.matches('textarea')) render(); }) : Promise.resolve();
