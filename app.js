@@ -602,15 +602,20 @@
       return loadRecords();
     }).then(renderPast);
   }
-  $('sel-del').onclick = function () {
-    var ids = selIds(); if (!ids.length) return;
-    var unsent = recs.filter(function (r) { return sel[r.id] && !r.sentAt; }).length;
+  $('sel-del').onclick = function () { deleteIds(selIds()); };
+  // 現場を丸ごと削除（版41）：開いている現場の写真を全部
+  $('sh-del').onclick = function () { if (openSite) deleteIds(bySite(openSite).map(function (r) { return r.id; })); };
+  function deleteIds(ids) {
+    if (!ids.length) return;
+    var on = {}; ids.forEach(function (id) { on[id] = 1; });
+    var unsent = recs.filter(function (r) { return on[r.id] && !r.sentAt; }).length;
     // 写真が全部消える現場は、現場ごと消す（版29）
-    var whole = []; recs.forEach(function (r) { if (whole.indexOf(r.site) < 0 && recs.every(function (x) { return x.site !== r.site || sel[x.id]; })) whole.push(r.site); });
+    var whole = []; recs.forEach(function (r) { if (on[r.id] && whole.indexOf(r.site) < 0 && recs.every(function (x) { return x.site !== r.site || on[x.id]; })) whole.push(r.site); });
     var wmsg = whole.length ? '\n\n次の現場は写真が全部なくなるので、現場ごと消します（撮るときの現場リストにも出なくなります。現場のコメントと、ドライブの現場のフォルダ（パソコン版で作った書類も）も消えます。ドライブのゴミ箱には30日残ります）：\n・' + whole.join('\n・') : '';
-    if (!confirm('選んだ ' + ids.length + ' 枚を、携帯とドライブの両方から消します（ドライブのゴミ箱に30日残ります）。' + wmsg + (unsent ? '\n\n※ この中に、まだドライブに入っていない写真が ' + unsent + ' 枚あります。この写真は、どこにも残りません。' : '') + '\n\n消しますか？')) return;
-    queueDel(recs.filter(function (r) { return sel[r.id]; }));
+    if (!confirm((whole.length === 1 && ids.length === bySite(whole[0]).length ? '現場「' + whole[0] + '」の写真 ' : '選んだ ') + ids.length + ' 枚を、携帯とドライブの両方から消します（ドライブのゴミ箱に30日残ります）。' + wmsg + (unsent ? '\n\n※ この中に、まだドライブに入っていない写真が ' + unsent + ' 枚あります。この写真は、どこにも残りません。' : '') + '\n\n消しますか？')) return;
+    queueDel(recs.filter(function (r) { return on[r.id]; }));
     forgetSites(whole);
+    if (whole.indexOf(openSite) >= 0) openSite = ''; // 開いていた現場を消したら、現場の一覧に戻る
     removeRecords(ids).then(function () { show(ids.length + ' 枚を消しました。' + (whole.length ? '現場 ' + whole.length + ' か所も消しました。' : ''), 'good'); renderSiteList(); }, function () { show('消せませんでした。もう一度お試しください。', 'err'); });
   };
 
@@ -1135,7 +1140,7 @@
     if (!shareFile) return;
     navigator.share({ files: [shareFile], title: shareFile.name.replace(/\.(txt|genba)$/, '') }).then(function () {
       $('share').hidden = true; sel = {}; renderPast();
-      show('渡しました。相手に「過去の写真」→「📥 ファイルから受け取る」で読み込んでもらってください。', 'good');
+      show('渡しました。相手に、右上の自分の名前を押して開く画面の「📥 ファイルから受け取る」で読み込んでもらってください。', 'good');
     }, function (e) {
       if (e && e.name === 'AbortError') return; // 共有の画面を閉じただけ
       $('share-dl').hidden = false;
@@ -1738,7 +1743,8 @@
   };
 
   // 最初の画面（現場リスト）の受け取るボタン（版24）：過去の写真の画面と同じ動き
-  $("recv-file2").onchange = $("recv-file").onchange;
+  // 受け取るファイルを選んだら、登録の画面を閉じて読み込みの様子を見せる（版42）
+  $("recv-file").addEventListener("change", function () { $("settings").hidden = true; });
   $("recv-drive2").onclick = function () { $("recv-drive").click(); };
 
   // ☁ ドライブから受け取る（版21）：このアプリが自分の Google ドライブに送った写真のうち、
