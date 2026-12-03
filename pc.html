@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>現場クン パソコン版</title>
-<link rel="icon" href="icons/icon-192-v39.png">
+<link rel="icon" href="icons/icon-192-v40.png">
 <style>
   :root { --main: #1f5fa8; --main-dark: #174a84; --ok: #1e7b3a; --rec: #d93025; --bg: #f3f6fa; --text: #1f2933; --sub: #5b6875; --line: #c9d3de; --white: #fff; --warn: #b26a00; }
   * { box-sizing: border-box; }
@@ -69,6 +69,8 @@
   .ph .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .ph .chk { position: absolute; top: 8px; left: 8px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; background: rgba(255,255,255,.85); color: #fff; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
   .ph.sel .chk { background: var(--main); }
+  .ph .cpy { position: absolute; top: 8px; right: 8px; padding: 4px 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.92); color: var(--text); font-size: .85rem; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer; }
+  .ph .cpy:hover { background: #fff; color: var(--main); }
   .ph .cap { padding: 6px 10px 8px; font-size: .85rem; }
   .ph .cap .d { color: var(--sub); }
   .ph .cap .c { margin-top: 2px; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -108,7 +110,7 @@
 </head>
 <body>
 <header>
-  <h1>現場クン　パソコン版 <span class="ver">版39</span></h1>
+  <h1>現場クン　パソコン版 <span class="ver">版40</span></h1>
   <span class="sp"></span>
   <span class="who" id="who">未ログイン</span>
   <button id="login" type="button">Google でログイン</button>
@@ -148,7 +150,7 @@
       </div>
       <div class="selbar">
         <button id="sel-all" class="btn" type="button">全部選ぶ</button>
-        <span id="sel-info" class="hint">写真の ○ を押すと選べます。書類には、選んだ写真（選ばなければ全部）を使います。写真をつかんでエクスプローラーや Word などへ持っていくと、写真がコピーされます。</span>
+        <span id="sel-info" class="hint">写真の ○ を押すと選べます。書類には、選んだ写真（選ばなければ全部）を使います。「📋 コピー」→ Excel・Word で Ctrl+V で写真を貼り付け。写真をつかんでエクスプローラーやデスクトップへ持っていくと、ファイルとしてコピーされます。</span>
         <span class="sp"></span>
         <button id="sel-save" class="btn ok" type="button" hidden>⬇ 選んだ写真をパソコンに保存</button>
         <button id="sel-del" class="btn danger" type="button" hidden>🗑 選んだ写真を消す</button>
@@ -161,7 +163,7 @@
 <!-- 写真を大きく見る -->
 <div id="viewer" class="modal" hidden>
   <div class="box viewer">
-    <div class="bh"><button id="v-prev" class="btn" type="button">‹ 前</button><button id="v-next" class="btn" type="button">次 ›</button><b id="v-pos"></b><span class="sp"></span><button id="v-close" class="btn" type="button">✕ 閉じる</button></div>
+    <div class="bh"><button id="v-prev" class="btn" type="button">‹ 前</button><button id="v-next" class="btn" type="button">次 ›</button><b id="v-pos"></b><span class="sp"></span><button id="v-copy" class="btn ok" type="button" title="Ctrl+C でもコピーできます">📋 写真をコピー</button><button id="v-close" class="btn" type="button">✕ 閉じる</button></div>
     <div class="bb">
       <div class="big"><img id="v-img" alt=""></div>
       <div class="side">
@@ -214,8 +216,8 @@
   </div>
 </div>
 
-<script src="config.js?v=39"></script>
+<script src="config.js?v=40"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="pc.js?v=39"></script>
+<script src="pc.js?v=40"></script>
 </body>
 </html>

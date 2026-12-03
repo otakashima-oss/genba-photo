@@ -1,4 +1,4 @@
-/* 現場クン パソコン版（版39：写真をつかんでほかのアプリへ持っていくとコピー、現場のコメント・写真のコメントの欄を全部の行が見える高さに。版38：アプリのデータをパソコンのフォルダにコピー・移動、台帳の用紙・枚数の欄を見やすく。版37：現場名の変更・台帳の用紙と枚数）
+/* 現場クン パソコン版（版40：写真をコピーして Excel・Word に貼り付け。版39：写真をつかんでほかのアプリへ持っていくとコピー、現場のコメント・写真のコメントの欄を全部の行が見える高さに。版38：アプリのデータをパソコンのフォルダにコピー・移動、台帳の用紙・枚数の欄を見やすく。版37：現場名の変更・台帳の用紙と枚数）
    - Google ドライブの「現場クン（アプリ）」フォルダの中に、現場ごとのフォルダを作って写真を分ける（携帯は今までどおり、この親フォルダに送る）
    - 携帯の「ドライブ受取」は appProperties（genba=v1）で探すので、フォルダを分けても受け取れる
    - 現場の一覧・写真・コメントの直し・現場のコメント・選ぶ・保存・消す・新しい現場・パソコンから写真を追加
@@ -307,6 +307,9 @@
       var chk = el('button', 'chk', sel[p.id] ? '✓' : ''); chk.type = 'button'; chk.title = '選ぶ';
       chk.onclick = function (e) { e.stopPropagation(); if (sel[p.id]) delete sel[p.id]; else sel[p.id] = 1; renderGrid(); };
       c.appendChild(chk);
+      var cp = el('button', 'cpy', '📋 コピー'); cp.type = 'button'; cp.title = '写真をコピー（Excel・Word などで Ctrl+V で貼り付け）';
+      cp.onclick = function (e) { e.stopPropagation(); copyPhoto(p); };
+      c.appendChild(cp);
       var cap = el('div', 'cap'); cap.appendChild(el('div', 'd', (i + 1) + '．' + shortDate(p.shot) + (p.employee ? '　' + p.employee : '')));
       if (p.comment) cap.appendChild(el('div', 'c', p.comment));
       c.appendChild(cap);
@@ -315,7 +318,7 @@
       g.appendChild(c);
     });
     var n = Object.keys(sel).filter(function (k) { return l.some(function (p) { return p.id === k; }); }).length;
-    $('sel-info').textContent = n ? n + '枚を選んでいます。書類には選んだ写真を使います。' : '写真の ○ を押すと選べます。書類には、選んだ写真（選ばなければ全部）を使います。写真をつかんでエクスプローラーや Word などへ持っていくと、写真がコピーされます。';
+    $('sel-info').textContent = n ? n + '枚を選んでいます。書類には選んだ写真を使います。' : '写真の ○ を押すと選べます。書類には、選んだ写真（選ばなければ全部）を使います。「📋 コピー」→ Excel・Word で Ctrl+V で写真を貼り付け。写真をつかんでエクスプローラーやデスクトップへ持っていくと、ファイルとしてコピーされます。';
     $('sel-all').textContent = n && n === l.length ? '選ぶのをやめる' : '全部選ぶ';
     $('sel-save').hidden = $('sel-del').hidden = !n;
   }
@@ -330,8 +333,24 @@
       var name = photoFileName(p, p.site);
       e.dataTransfer.effectAllowed = 'copy';
       e.dataTransfer.setData('DownloadURL', 'image/jpeg:' + name + ':' + u);
-      e.dataTransfer.setData('text/uri-list', u);
     });
+  }
+  // 写真をクリップボードへ（版40）。Excel・Word などには、引っぱるのではなく Ctrl+V で写真そのものを貼り付ける
+  // クリップボードに入れられる画像は PNG だけなので、写真を PNG に直してから入れる
+  function toPng(u) {
+    return fetch(u).then(function (r) { return r.blob(); }).then(function (b) { return createImageBitmap(b); }).then(function (bm) {
+      var c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0);
+      return new Promise(function (ok, ng) { c.toBlob(function (x) { if (x) ok(x); else ng(new Error('写真を直せませんでした。')); }, 'image/png'); });
+    });
+  }
+  function copyPhoto(p) {
+    if (!p) return;
+    if (!navigator.clipboard || !window.ClipboardItem) { show('このブラウザでは写真をコピーできません。Microsoft Edge か Google Chrome で開いてください。', 'err'); return; }
+    show('写真をコピーしています…', 'stay');
+    // 押した直後に書き込みを始める（写真の読み込みを待ってからだと、ブラウザに断られるため）
+    navigator.clipboard.write([new ClipboardItem({ 'image/png': photoUrl(p).then(toPng) })]).then(function () {
+      show('写真をコピーしました。Excel・Word などで、貼り付けたい場所を選んで Ctrl+V を押してください。', 'good');
+    }, function (e) { show('写真をコピーできませんでした。' + ((e && e.message) ? '（' + e.message + '）' : ''), 'err'); });
   }
   // 小さい写真：ドライブの thumbnailLink。読めなければ写真そのものを読む
   var blobCache = {};
@@ -555,11 +574,13 @@
   function closeViewer() { saveViewerComment(); $('viewer').hidden = true; vIdx = -1; renderGrid(); }
   $('v-comment').addEventListener('input', function () { clearTimeout(vTimer); vTimer = setTimeout(saveViewerComment, 1000); });
   $('v-close').onclick = closeViewer;
+  $('v-copy').onclick = function () { copyPhoto(shown[vIdx]); };
   $('v-img').draggable = false; dragOut(document.querySelector('#viewer .big'), function () { return shown[vIdx]; });
   $('v-prev').onclick = function () { saveViewerComment(); if (vIdx > 0) { vIdx--; showViewer(); } };
   $('v-next').onclick = function () { saveViewerComment(); if (vIdx < shown.length - 1) { vIdx++; showViewer(); } };
   document.addEventListener('keydown', function (e) {
     if ($('viewer').hidden || e.target === $('v-comment')) { if (e.key === 'Escape') { if (!$('viewer').hidden) closeViewer(); else if (!$('doced').hidden) $('d-close').click(); } return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C') && !String(window.getSelection())) { e.preventDefault(); copyPhoto(shown[vIdx]); return; }
     if (e.key === 'ArrowLeft') $('v-prev').click(); else if (e.key === 'ArrowRight') $('v-next').click(); else if (e.key === 'Escape') closeViewer();
   });
 
