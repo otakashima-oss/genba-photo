@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>現場クン パソコン版</title>
-<link rel="icon" href="icons/icon-192-v36.png">
+<link rel="icon" href="icons/icon-192-v37.png">
 <style>
   :root { --main: #1f5fa8; --main-dark: #174a84; --ok: #1e7b3a; --rec: #d93025; --bg: #f3f6fa; --text: #1f2933; --sub: #5b6875; --line: #c9d3de; --white: #fff; --warn: #b26a00; }
   * { box-sizing: border-box; }
@@ -88,6 +88,9 @@
   .viewer .big img { max-width: 100%; max-height: 70vh; display: block; }
   .viewer .side { flex: none; width: 300px; display: flex; flex-direction: column; gap: 8px; }
   .viewer .side textarea { min-height: 9em; }
+  .dopts { display: inline-flex; gap: 10px; align-items: center; font-size: .9rem; }
+  .dopts[hidden] { display: none; }
+  .dopts select { font: inherit; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
   .form { display: grid; grid-template-columns: 9em 1fr; gap: 8px 12px; align-items: start; }
   .form label { padding-top: 7px; font-weight: 700; font-size: .92rem; }
   .form input, .form textarea { width: 100%; }
@@ -99,7 +102,7 @@
 </head>
 <body>
 <header>
-  <h1>現場クン　パソコン版 <span class="ver">版36</span></h1>
+  <h1>現場クン　パソコン版 <span class="ver">版37</span></h1>
   <span class="sp"></span>
   <span class="who" id="who">未ログイン</span>
   <button id="login" type="button">Google でログイン</button>
@@ -126,7 +129,7 @@
 
     <div id="site-view" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
       <div class="shead">
-        <div class="t"><h2 id="s-name"></h2><small id="s-info"></small><a id="s-open" href="#" target="_blank" rel="noopener">ドライブでフォルダを開く ↗</a></div>
+        <div class="t"><h2 id="s-name"></h2><button id="s-rename" class="btn" type="button" style="padding:3px 10px;font-size:.85rem">✏ 名前を変える</button><small id="s-info"></small><a id="s-open" href="#" target="_blank" rel="noopener">ドライブでフォルダを開く ↗</a></div>
         <div class="docs">
           <button class="doc" type="button" data-doc="daicho">📒 工事写真台帳</button>
           <button class="doc" type="button" data-doc="teian">📝 提案書</button>
@@ -168,7 +171,12 @@
 <div id="doced" class="modal" hidden>
   <div class="box" style="width:min(1000px,100%);height:100%">
     <div class="bh">
-      <b id="d-title"></b><span id="d-info" class="hint"></span><span class="sp"></span>
+      <b id="d-title"></b><span id="d-info" class="hint"></span>
+      <span id="d-opts" class="dopts" hidden>
+        <label>用紙 <select id="d-paper"><option value="a4p">A4 縦</option><option value="a4l">A4 横</option><option value="a3p">A3 縦</option><option value="a3l">A3 横</option></select></label>
+        <label>1ページに <select id="d-per"><option value="1">1枚</option><option value="2">2枚</option><option value="3">3枚</option><option value="4">4枚</option><option value="6">6枚</option><option value="8">8枚</option></select></label>
+      </span>
+      <span class="sp"></span>
       <button id="d-print" class="btn" type="button">🖨 印刷</button>
       <button id="d-save" class="btn main" type="button">💾 保存（ドライブに PDF）</button>
       <button id="d-pdf" class="btn ok" type="button">⬇ PDF をパソコンに保存</button>
@@ -179,8 +187,8 @@
   </div>
 </div>
 
-<script src="config.js?v=36"></script>
+<script src="config.js?v=37"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="pc.js?v=36"></script>
+<script src="pc.js?v=37"></script>
 </body>
 </html>

@@ -159,6 +159,46 @@
     if (list.indexOf(openSite) >= 0) openSite = '';
   }
 
+  // 現場名を変える（版37）
+  // 携帯の中の「現場リスト・現場のコメント・開いている現場」を from → to にする（写真は別に直す）。
+  // to がもうあれば1つにまとめる（現場のコメントは両方を残す）。push：ドライブへ送る印を付けるか
+  function moveSiteLocal(from, to, at, push) {
+    var l = sites(), out = [];
+    l.forEach(function (x) { var y = x === from ? to : x; if (out.indexOf(y) < 0) out.push(y); });
+    store.set('sites', JSON.stringify(out));
+    var n = notes(), na = jget('note_at', {});
+    if (n[from]) {
+      if (!n[to]) n[to] = n[from]; else if (n[to].indexOf(n[from]) < 0) n[to] = n[to] + '\n' + n[from];
+      delete n[from]; store.set('site_notes', JSON.stringify(n));
+      na[to] = Math.max(Number(na[to]) || 0, at); delete na[from]; store.set('note_at', JSON.stringify(na));
+      if (push) markNote(to);
+    }
+    store.set('note_dirty', JSON.stringify(noteDirty().map(function (s) { return s === from ? to : s; }).filter(function (s, i, a) { return a.indexOf(s) === i; })));
+    if (curSite === from) { curSite = to; try { sessionStorage.setItem('cur_site', to); } catch (e) {} }
+    if (openSite === from) openSite = to;
+  }
+  function renameSite(from) {
+    var to = prompt('「' + from + '」の新しい現場名を入れてください。\n（この現場の写真・現場のコメント・ドライブの現場のフォルダも、新しい名前になります）', from);
+    if (to == null) return;
+    to = to.trim().replace(/\s+/g, ' ');
+    if (!to) { show('現場名が空です。名前は変えていません。', 'err'); return; }
+    if (to === from) return;
+    var exists = allSiteNames().indexOf(to) >= 0;
+    if (exists && !confirm('「' + to + '」という現場は、もうあります。\n「' + from + '」の写真を「' + to + '」に入れて、1つの現場にまとめますか？\n（現場のコメントは両方を残します）')) return;
+    var at = Date.now(), mine = recs.filter(function (r) { return r.site === from; });
+    seq(mine, function (r) { r.site = to; r.siteAt = at; if (r.fileId) r.dirty = 1; return idb.putRecord(r); }).then(function () {
+      moveSiteLocal(from, to, at, true);
+      // ドライブの現場のフォルダ・ほかの端末で入れた写真は、次の同期で直す
+      var q = jget('site_ren', []); q.push({ from: from, to: to, at: at }); store.set('site_ren', JSON.stringify(q));
+      return loadRecords();
+    }).then(function () {
+      if (!$('v-past').hidden) renderPast();
+      if (curSite) { $('s-name').textContent = curSite; $('site-note').value = noteOf(curSite); }
+      show('現場名を「' + to + '」に変えました' + (exists ? '（「' + to + '」にまとめました）' : '') + '。ドライブも自動で直します。', 'good');
+      scheduleSync(1000);
+    }, function () { show('現場名を変えられませんでした。もう一度お試しください。', 'err'); loadRecords(); });
+  }
+
   var curSite = ''; // いま撮っている現場（空なら現場リスト）。カメラから戻って画面が読み直されたときだけ続きにする
   try { curSite = sessionStorage.getItem('cur_site') || ''; } catch (e) {}
   // 現場リストの順：最近使った現場 → 保存した写真がある現場。撮影途中の現場はいちばん上
@@ -495,6 +535,8 @@
     showSelBar();
   }
   $('back').onclick = function () { openSite = ''; renderPast(); };
+  $('sh-rename').onclick = function () { if (openSite) renameSite(openSite); };
+  $('s-rename').onclick = function () { if (curSite) renameSite(curSite); };
   // iPad など広い画面（版21）：一覧用の小さい写真では大きく並べたときにぼやけるので、画面に見えた写真から元の写真を読む
   function wide() { return window.matchMedia && matchMedia('(min-width: 768px)').matches; }
   var bigCache = {}, bigOrder = [], bigObs = null;
@@ -696,7 +738,7 @@
     var meta = {
       name: r.shot.replace(/[-:]/g, '').replace(' ', '_') + '_' + safeName(r.employee) + '_' + safeName(r.site) + '.jpg',
       parents: [folder], mimeType: 'image/jpeg',
-      description: JSON.stringify({ id: r.id, site: r.site, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment || '', note: noteOf(r.site) }), // note：現場のコメント
+      description: JSON.stringify({ id: r.id, site: r.site, siteAt: r.siteAt || 0, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment || '', note: noteOf(r.site) }), // note：現場のコメント、siteAt：現場名を変えた時刻（版37）
       appProperties: { genba: 'v1', rid: r.id }
     };
     var bd = 'genba' + r.id;
@@ -829,7 +871,12 @@
     }).then(function () { store.del('client_reset'); return loadRecords(); });
   }
   function seq(list, fn) { return list.reduce(function (p, x, i) { return p.then(function () { return fn(x, i); }); }, Promise.resolve()); }
-  function descOf(r) { return JSON.stringify({ id: r.id, site: r.site, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment || '', commentAt: r.commentAt || 0, note: noteOf(r.site) }); }
+  function descOf(r) { return JSON.stringify({ id: r.id, site: r.site, siteAt: r.siteAt || 0, employee: r.employee, shot: r.shot, created: r.created, comment: r.comment || '', commentAt: r.commentAt || 0, note: noteOf(r.site) }); }
+  // ドライブのファイル名の中の現場名を入れかえる（版37。名前の最後が「_現場名.jpg」）
+  function renameFile(name, from, to) {
+    var a = '_' + safeName(from) + '.jpg';
+    return name && name.slice(-a.length) === a ? name.slice(0, -a.length) + '_' + safeName(to) + '.jpg' : name;
+  }
   function patchFile(tk, id, body) {
     return api('https://www.googleapis.com/drive/v3/files/' + id + '?fields=id', { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .catch(function (e) { if (e.status === 404) return null; throw e; });
@@ -848,6 +895,25 @@
     if (!hasToken() && !interactive) { syncShow('login'); return; }
     syncing = true; syncShow('run');
     var tk, byRid = {}, patched = {}, st = { up: 0, down: 0, del: 0, gone: 0, fix: 0 }, changed = false, warn = '', folderBySite = {}, infoBySite = {};
+    // 現場のフォルダの名前を変える（版37）。新しい名前のフォルダがもうあれば、中身（パソコン版の書類など）をそちらへ移し、
+    // 前のフォルダと「現場の情報.json」はゴミ箱へ（現場のコメントは携帯でまとめたものを、あとの 5. で書く）
+    function renameFolder(from, to) {
+      var fid = folderBySite[from], tid = folderBySite[to];
+      if (!fid || fid === tid) return Promise.resolve();
+      delete folderBySite[from];
+      if (!tid) {
+        folderBySite[to] = fid; if (infoBySite[from]) infoBySite[to] = infoBySite[from]; delete infoBySite[from];
+        return patchFile(tk, fid, { name: safeName(to) || '現場名なし', description: to });
+      }
+      delete infoBySite[from];
+      return listQ(tk, "'" + fid + "' in parents and trashed=false", 'id,appProperties').then(function (kids) {
+        return seq(kids, function (k) {
+          if (k.appProperties && k.appProperties.genbaInfo) return patchFile(tk, k.id, { trashed: true });
+          return api('https://www.googleapis.com/drive/v3/files/' + k.id + '?addParents=' + tid + '&removeParents=' + fid + '&fields=id', { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + tk } })
+            .catch(function (e) { if (e.status === 404) return null; throw e; });
+        });
+      }).then(function () { return patchFile(tk, fid, { trashed: true }); });
+    }
     getToken().then(function (t) {
       tk = t;
       return resetLinks();
@@ -876,6 +942,21 @@
           var fid = folderBySite[site]; delete folderBySite[site];
           return fid ? patchFile(tk, fid, { trashed: true }).then(function () { st.del++; }) : null;
         }).then(function () { store.set('site_del', JSON.stringify(jget('site_del', []).filter(function (s) { return sq.indexOf(s) < 0; }))); });
+      }).then(function () {
+        // 現場名を変えた（版37）：ドライブの写真（ほかの端末で入れた分も）の現場名・ファイル名と、現場のフォルダを直す
+        var rq = jget('site_ren', []);
+        return seq(rq, function (rn) {
+          var jobs = [];
+          Object.keys(byRid).forEach(function (rid) {
+            var f = byRid[rid], d = {}; try { d = JSON.parse(f.description || '{}'); } catch (e) { return; }
+            if (d.site === rn.from && (Number(d.siteAt) || 0) <= rn.at) jobs.push({ f: f, d: d });
+          });
+          return seq(jobs, function (j) {
+            j.d.site = rn.to; j.d.siteAt = rn.at;
+            var body = { description: JSON.stringify(j.d) }, nn = renameFile(j.f.name, rn.from, rn.to); if (nn && nn !== j.f.name) body.name = nn;
+            return patchFile(tk, j.f.id, body).then(function () { j.f.description = body.description; if (body.name) j.f.name = body.name; st.fix++; });
+          }).then(function () { return renameFolder(rn.from, rn.to); });
+        }).then(function () { store.set('site_ren', JSON.stringify(jget('site_ren', []).filter(function (x) { return !rq.some(function (y) { return y.at === x.at && y.from === x.from; }); }))); });
       });
     }).then(function () {
       // 2. まだドライブにない写真 → 送る（もう入っていれば、つなぐだけ）
@@ -895,23 +976,34 @@
         });
       });
     }).then(function () {
-      // 3. 直したコメント → ドライブへ。ドライブのほうが後から直されていれば、そちらを残す（後優先、版31）
+      // 3. 直したコメント・現場名 → ドライブへ。ドライブのほうが後から直されていれば、そちらを残す（後優先、版31。現場名は版37）
       return seq(recs.filter(function (r) { return r.fileId && r.dirty && !patched[r.id] && byRid[r.id]; }), function (r) {
-        var d = {}; try { d = JSON.parse(byRid[r.id].description || '{}'); } catch (e) {}
-        if ((Number(d.commentAt) || 0) > (Number(r.commentAt) || 0)) { r.comment = String(d.comment || '').slice(0, 2000); r.commentAt = Number(d.commentAt); delete r.dirty; patched[r.id] = 1; changed = true; st.fix++; return idb.putRecord(r); }
-        return patchFile(tk, r.fileId, { description: descOf(r) }).then(function () { delete r.dirty; patched[r.id] = 1; st.fix++; return idb.putRecord(r); });
+        var f = byRid[r.id], d = {}; try { d = JSON.parse(f.description || '{}'); } catch (e) {}
+        var took = false, oldSite = r.site;
+        if ((Number(d.commentAt) || 0) > (Number(r.commentAt) || 0)) { r.comment = String(d.comment || '').slice(0, 2000); r.commentAt = Number(d.commentAt); took = true; }
+        if (d.site && (Number(d.siteAt) || 0) > (Number(r.siteAt) || 0)) { r.site = String(d.site); r.siteAt = Number(d.siteAt); took = true; }
+        if (took) { changed = true; if (r.site !== oldSite && !recs.some(function (x) { return x !== r && x.site === oldSite; })) moveSiteLocal(oldSite, r.site, r.siteAt, false); }
+        if ((d.comment || '') === (r.comment || '') && d.site === r.site) { delete r.dirty; patched[r.id] = 1; if (took) st.fix++; return idb.putRecord(r); }
+        var body = { description: descOf(r) }, nn = renameFile(f.name, d.site, r.site); if (nn && nn !== f.name) body.name = nn;
+        return patchFile(tk, r.fileId, body).then(function () { f.description = body.description; delete r.dirty; patched[r.id] = 1; st.fix++; return idb.putRecord(r); });
       });
     }).then(function () {
       // 4. ドライブの変更を携帯へ
-      var have = {}, gone = [], ups = [], linked = 0;
+      var have = {}, gone = [], ups = [], linked = 0, ren = [];
       recs.forEach(function (r) {
         have[r.id] = 1; if (!r.fileId) return; linked++;
         var f = byRid[r.id];
         if (!f) { gone.push(r.id); return; }
         if (patched[r.id] || r.dirty || !f.description) return;
         var d = {}; try { d = JSON.parse(f.description); } catch (e) { return; }
-        if (typeof d.comment === 'string' && d.comment !== (r.comment || '')) { r.comment = d.comment.slice(0, 2000); r.commentAt = Number(d.commentAt) || Date.now(); ups.push(r); }
+        var up = false;
+        if (typeof d.comment === 'string' && d.comment !== (r.comment || '')) { r.comment = d.comment.slice(0, 2000); r.commentAt = Number(d.commentAt) || Date.now(); up = true; }
+        // パソコン版・ほかの端末で現場名を変えた（版37）
+        if (d.site && d.site !== r.site && (Number(d.siteAt) || 0) > (Number(r.siteAt) || 0)) { ren.push([r.site, String(d.site), Number(d.siteAt)]); r.site = String(d.site); r.siteAt = Number(d.siteAt); up = true; }
+        if (up) ups.push(r);
       });
+      // 名前が変わって写真がなくなった現場は、現場リスト・現場のコメントも新しい名前へ
+      ren.forEach(function (x) { if (!recs.some(function (r) { return r.site === x[0]; })) moveSiteLocal(x[0], x[1], x[2], false); });
       // 別のアカウントでログインしたときなどに、携帯の写真をまとめて消さないための歯止め
       if (gone.length > 5 && gone.length > linked / 2) { warn = 'ドライブから写真 ' + gone.length + ' 枚が見つかりません。いつもと違う Google アカウントでログインしていませんか？（携帯の写真は消していません）'; gone = []; }
       var dq = delQueue(), todo = [];
@@ -1583,7 +1675,7 @@
     var got = now();
     return Promise.all(fresh.map(function (x) { return thumbOf(x.photo); })).then(function (thumbs) {
       var list = fresh.map(function (x, i) {
-        return { data: x.photo, rec: { id: String(x.id), site: String(x.site || '現場名なし'), employee: String(x.employee || ''), shot: String(x.shot || ''), created: String(x.created || ''), comment: String(x.comment || '').slice(0, 2000), thumb: thumbs[i], size: Math.round(x.photo.length * 0.75), sentAt: sentAt || '', from: String(from || ''), receivedAt: got } };
+        return { data: x.photo, rec: { id: String(x.id), site: String(x.site || '現場名なし'), siteAt: Number(x.siteAt) || 0, employee: String(x.employee || ''), shot: String(x.shot || ''), created: String(x.created || ''), comment: String(x.comment || '').slice(0, 2000), thumb: thumbs[i], size: Math.round(x.photo.length * 0.75), sentAt: sentAt || '', from: String(from || ''), receivedAt: got } };
       });
       return list.length ? idb.addAll(list).then(function () { if (!sentAt) scheduleSync(); }) : null;
     }).then(function () {
@@ -1653,7 +1745,7 @@
   // この携帯・iPad にまだない写真を全部取り込む。同じ Google アカウントの携帯と iPad の間で使う
   function driveList(tk, page) {
     var q = encodeURIComponent("appProperties has { key='genba' and value='v1' } and trashed=false");
-    return api('https://www.googleapis.com/drive/v3/files?q=' + q + '&pageSize=200&fields=nextPageToken,files(id,description,appProperties)' + (page ? '&pageToken=' + page : ''), { headers: { 'Authorization': 'Bearer ' + tk } })
+    return api('https://www.googleapis.com/drive/v3/files?q=' + q + '&pageSize=200&fields=nextPageToken,files(id,name,description,appProperties)' + (page ? '&pageToken=' + page : ''), { headers: { 'Authorization': 'Bearer ' + tk } })
       .then(function (j) { var l = j.files || []; return j.nextPageToken ? driveList(tk, j.nextPageToken).then(function (m) { return l.concat(m); }) : l; });
   }
   function b64of(buf) { var u = new Uint8Array(buf), s = '', k = 0x8000; for (var i = 0; i < u.length; i += k) s += String.fromCharCode.apply(null, u.subarray(i, i + k)); return btoa(s); }

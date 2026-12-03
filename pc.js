@@ -1,4 +1,4 @@
-/* 現場クン パソコン版（版31）
+/* 現場クン パソコン版（版37：現場名の変更・台帳の用紙と枚数）
    - Google ドライブの「現場クン（アプリ）」フォルダの中に、現場ごとのフォルダを作って写真を分ける（携帯は今までどおり、この親フォルダに送る）
    - 携帯の「ドライブ受取」は appProperties（genba=v1）で探すので、フォルダを分けても受け取れる
    - 現場の一覧・写真・コメントの直し・現場のコメント・選ぶ・保存・消す・新しい現場・パソコンから写真を追加
@@ -104,7 +104,7 @@
   }
   function parseDesc(f) {
     var d = {}; try { d = JSON.parse(f.description || '{}'); } catch (e) {}
-    return { fileId: f.id, id: d.id || (f.appProperties && f.appProperties.rid) || f.id, site: d.site || '現場名なし', employee: d.employee || '', shot: d.shot || '', created: d.created || '', comment: d.comment || '', note: d.note || '', from: d.from || '', thumb: f.thumbnailLink || '', parents: f.parents || [], desc: d };
+    return { fileId: f.id, name: f.name || '', id: d.id || (f.appProperties && f.appProperties.rid) || f.id, site: d.site || '現場名なし', employee: d.employee || '', shot: d.shot || '', created: d.created || '', comment: d.comment || '', note: d.note || '', from: d.from || '', thumb: f.thumbnailLink || '', parents: f.parents || [], desc: d };
   }
   function siteFolder(site) {
     if (folders[site]) return Promise.resolve(folders[site].id);
@@ -153,7 +153,7 @@
     }).then(function (fl) {
       folders = {};
       fl.forEach(function (f) { var s = f.description || f.name; if (!folders[s]) folders[s] = { id: f.id, infoId: '' }; });
-      return listAll("appProperties has { key='genba' and value='v1' } and trashed=false", 'id,description,appProperties,parents,thumbnailLink');
+      return listAll("appProperties has { key='genba' and value='v1' } and trashed=false", 'id,name,description,appProperties,parents,thumbnailLink');
     }).then(function (fl) {
       photos = fl.map(parseDesc);
       // 同じ写真（同じ id）が2つあれば1つにする（携帯から2回送ったときなど）
@@ -223,6 +223,62 @@
     }).then(function () { $('new-site').value = ''; renderSites(); openSite(s); show('現場「' + s + '」のフォルダを作りました。', 'good'); }, function (e) { show(e.message, 'err'); });
   };
   $('new-site').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('new-site-go').click(); });
+
+  // ---------- 現場名を変える（版37） ----------
+  // 写真の説明（description の site と siteAt）・ファイル名・現場のフォルダの名前を直す。携帯は次の同期で新しい名前を取り込む。
+  // 新しい名前の現場がもうあれば1つにまとめる：写真と書類をそちらのフォルダへ移し、現場のコメントは両方を残す
+  function renameFile(name, from, to) {
+    var a = '_' + safeName(from) + '.jpg';
+    return name && name.slice(-a.length) === a ? name.slice(0, -a.length) + '_' + safeName(to) + '.jpg' : name;
+  }
+  function renameSite(from) {
+    var to = prompt('「' + from + '」の新しい現場名を入れてください。\n（この現場の写真・現場のコメント・ドライブの現場のフォルダも、新しい名前になります。携帯には次の同期で入ります）', from);
+    if (to == null) return;
+    to = to.trim().replace(/\s+/g, ' ');
+    if (!to) { show('現場名が空です。名前は変えていません。', 'err'); return; }
+    if (to === from) return;
+    var exists = siteNames().indexOf(to) >= 0;
+    if (exists && !confirm('「' + to + '」という現場は、もうあります。\n「' + from + '」の写真と書類を「' + to + '」に入れて、1つの現場にまとめますか？\n（現場のコメントは両方を残します）')) return;
+    var at = Date.now(), list = sitePhotos(from), f = folders[from], t = folders[to];
+    show('現場名を変えています…', 'stay');
+    var p = Promise.resolve();
+    if (f && !t) {
+      p = api(G + '/' + f.id + '?fields=id', jsonOpt('PATCH', { name: safeName(to) || '現場名なし', description: to })).then(function () {
+        folders[to] = f; delete folders[from];
+        if (infos[from]) { infos[to] = infos[from]; delete infos[from]; }
+      });
+    } else if (f && t) {
+      // 中身を新しい名前のフォルダへ（現場の情報.json は、コメントをまとめてから前のほうを消す）
+      p = listAll("'" + f.id + "' in parents and trashed=false", 'id,appProperties').then(function (kids) {
+        return kids.reduce(function (pr, k) {
+          return pr.then(function () {
+            if (k.appProperties && k.appProperties.genbaInfo) return api(G + '/' + k.id + '?fields=id', jsonOpt('PATCH', { trashed: true }));
+            return api(G + '/' + k.id + '?addParents=' + t.id + '&removeParents=' + f.id + '&fields=id', { method: 'PATCH' });
+          });
+        }, Promise.resolve());
+      }).then(function () {
+        var a = infos[from] || {}, b = infos[to] = infos[to] || {};
+        if (a.note) { b.note = !b.note ? a.note : (b.note.indexOf(a.note) < 0 ? b.note + '\n' + a.note : b.note); b.noteAt = at; }
+        if (a.docs) { b.docs = b.docs || {}; Object.keys(a.docs).forEach(function (k) { if (!b.docs[k]) b.docs[k] = a.docs[k]; }); }
+        delete infos[from];
+        return api(G + '/' + f.id + '?fields=id', jsonOpt('PATCH', { trashed: true }));
+      }).then(function () { delete folders[from]; return saveInfo(to); });
+    }
+    p.then(function () {
+      return list.reduce(function (pr, ph) {
+        return pr.then(function () {
+          ph.desc.site = to; ph.desc.siteAt = at;
+          var body = { description: JSON.stringify(ph.desc) }, nn = renameFile(ph.name, from, to); if (nn && nn !== ph.name) body.name = nn;
+          return api(G + '/' + ph.fileId + '?fields=id', jsonOpt('PATCH', body)).then(function () { ph.site = to; if (body.name) ph.name = body.name; });
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      if (cur === from) cur = to;
+      renderSites(); openSite(to);
+      show('現場名を「' + to + '」に変えました' + (exists ? '（「' + to + '」にまとめました）' : '') + '。携帯には次の同期で入ります。', 'good');
+    }, function (e) { show((e && e.message) || '現場名を変えられませんでした。', 'err'); loadAll(true); });
+  }
+  $('s-rename').onclick = function () { if (cur) renameSite(cur); };
 
   // ---------- 現場の写真 ----------
   var sel = {}, shown = [];
@@ -363,7 +419,16 @@
   // 書き直した内容は infos[現場].docs[種類] に { 欄のキー: 文字 } で残す（写真の説明は c_<写真id>）
   var DOC_TITLE = { daicho: '工事写真台帳', teian: '提案書', shiji: '作業指示書' };
   var PDF_LIB = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js';
-  var curDoc = '', docSite = '', docList = [];
+  var curDoc = '', docSite = '', docList = [], docV = {}, docImgs = [], optDirty = false;
+  // 工事写真台帳の用紙と1ページの枚数（版37）。提案書・作業指示書は A4 縦のまま
+  var PAPERS = {
+    a4p: { w: 210, h: 297, css: 'A4 portrait', fmt: 'a4', o: 'portrait' },
+    a4l: { w: 297, h: 210, css: 'A4 landscape', fmt: 'a4', o: 'landscape' },
+    a3p: { w: 297, h: 420, css: 'A3 portrait', fmt: 'a3', o: 'portrait' },
+    a3l: { w: 420, h: 297, css: 'A3 landscape', fmt: 'a3', o: 'landscape' }
+  };
+  var PERS = [1, 2, 3, 4, 6, 8];
+  var docPaper = 'a4p', docPer = 4;
   // 初めの値（保存したものがなければ使う）
   function docDefaults(kind, site) {
     var tanto = store.get('tanto') || '';
@@ -376,9 +441,18 @@
     var site = cur, list = chosen();
     if (kind !== 'daicho') list = list.slice(0, 4);
     if (kind === 'daicho' && !list.length) { show('この現場には写真がありません。「📷 写真を追加」で入れてから作ってください。', 'err'); return; }
-    curDoc = kind; docSite = site; docList = list;
+    curDoc = kind; docSite = site; docList = list; docImgs = []; optDirty = false;
     var saved = ((infos[site] || {}).docs || {})[kind] || {}, v = docDefaults(kind, site);
     Object.keys(saved).forEach(function (k) { v[k] = saved[k]; });
+    docV = v;
+    // 台帳：前にこの現場で選んだ用紙・枚数（なければ、このパソコンで最後に選んだもの）
+    docPaper = 'a4p'; docPer = 4;
+    if (kind === 'daicho') {
+      docPaper = PAPERS[saved._paper] ? saved._paper : (PAPERS[store.get('daicho_paper')] ? store.get('daicho_paper') : 'a4p');
+      docPer = PERS.indexOf(Number(saved._per)) >= 0 ? Number(saved._per) : (PERS.indexOf(Number(store.get('daicho_per'))) >= 0 ? Number(store.get('daicho_per')) : 4);
+      $('d-paper').value = docPaper; $('d-per').value = String(docPer);
+    }
+    $('d-opts').hidden = kind !== 'daicho';
     $('d-title').textContent = DOC_TITLE[kind] + '　―　' + site;
     var all = sitePhotos(site).length, n = chosen().length;
     $('d-info').textContent = '　写真：' + (n === all ? '全部 ' : '選んだ ') + n + '枚' + (kind !== 'daicho' && n > 4 ? '（書類には最初の4枚）' : '');
@@ -386,11 +460,23 @@
     var fr = $('d-frame'); fr.srcdoc = '<p style="font-family:sans-serif;color:#fff;padding:20px">書類を作っています…</p>';
     Promise.all(list.map(function (p) { return photoUrl(p).then(toDataUrl).catch(function () { return ''; }); })).then(function (imgs) {
       if (curDoc !== kind || docSite !== site) return;
-      fr.srcdoc = docPage(DOC_TITLE[kind] + '_' + site, DOC_HTML[kind](site, v, list, imgs));
+      docImgs = imgs; drawDoc();
     });
   }
+  function drawDoc() {
+    $('d-frame').srcdoc = docPage(DOC_TITLE[curDoc] + '_' + docSite, DOC_HTML[curDoc](docSite, docV, docList, docImgs), curDoc === 'daicho' ? docPaper : 'a4p');
+  }
+  // 用紙・枚数を変えたら、書き直した文字を残したまま作り直す
+  function changeOpt() {
+    if (curDoc !== 'daicho') return;
+    var d = frameDoc();
+    if (d && d.querySelector('.ed')) { var cv = docValues(); Object.keys(cv).forEach(function (k) { docV[k] = cv[k]; }); }
+    docPaper = $('d-paper').value; docPer = Number($('d-per').value) || 4; optDirty = true;
+    if (docImgs.length) drawDoc(); // 写真を読んでいる途中なら、読み終わったときに選んだ形で作る
+  }
+  $('d-paper').onchange = changeOpt; $('d-per').onchange = changeOpt;
   Array.prototype.forEach.call(document.querySelectorAll('.doc'), function (b) { b.onclick = function () { openDoc(b.dataset.doc); }; });
-  function closeDoc() { $('doced').hidden = true; curDoc = ''; $('d-frame').srcdoc = ''; }
+  function closeDoc() { $('doced').hidden = true; curDoc = ''; optDirty = false; $('d-frame').srcdoc = ''; }
   $('d-close').onclick = function () {
     if (docDirty() && !confirm('書き直した内容を保存していません。閉じますか？\n（保存するには「💾 保存」か「🖨 印刷」を押してください）')) return;
     closeDoc();
@@ -402,11 +488,13 @@
     Array.prototype.forEach.call(d.querySelectorAll('.ed[data-k]'), function (e) { v[e.dataset.k] = e.innerText.replace(/ /g, ' ').replace(/\n+$/, '').trim(); });
     return v;
   }
-  function docDirty() { var d = frameDoc(); return !!(d && d.body && d.body.dataset.dirty); }
+  function docDirty() { var d = frameDoc(); return optDirty || !!(d && d.body && d.body.dataset.dirty); }
   // 書き直した内容を現場のフォルダ（現場の情報.json）に記録
   function keepDoc() {
     var v = docValues(), site = docSite;
     if (v.sakusei || v.tanto || v.shijisha) store.set('tanto', v.sakusei || v.tanto || v.shijisha);
+    if (curDoc === 'daicho') { v._paper = docPaper; v._per = docPer; store.set('daicho_paper', docPaper); store.set('daicho_per', docPer); }
+    optDirty = false;
     infos[site] = infos[site] || {}; infos[site].docs = infos[site].docs || {}; infos[site].docs[curDoc] = v;
     delete frameDoc().body.dataset.dirty;
     return saveInfo(site);
@@ -419,9 +507,10 @@
   function makePdf() {
     var w = $('d-frame').contentWindow, d = frameDoc();
     var ready = w.html2pdf ? Promise.resolve() : new Promise(function (ok, ng) { var s = d.createElement('script'); s.src = PDF_LIB; s.onload = ok; s.onerror = function () { ng(new Error('PDF を作る部品を読み込めませんでした。インターネットを確かめてください。')); }; d.head.appendChild(s); });
+    var P = PAPERS[curDoc === 'daicho' ? docPaper : 'a4p'];
     return ready.then(function () {
       d.body.classList.add('pdf');
-      return w.html2pdf().set({ margin: 0, image: { type: 'jpeg', quality: 0.92 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css'] } })
+      return w.html2pdf().set({ margin: 0, image: { type: 'jpeg', quality: 0.92 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: P.fmt, orientation: P.o }, pagebreak: { mode: ['css'] } })
         .from(d.getElementById('doc')).outputPdf('blob');
     }).then(function (blob) { d.body.classList.remove('pdf'); return blob; }, function (e) { d.body.classList.remove('pdf'); throw e; });
   }
@@ -465,8 +554,13 @@
     '@media print{html{background:#fff}#doc{padding:0}.page{margin:0;box-shadow:none;min-height:0;height:296.5mm;overflow:hidden}}' +
     '@media print{.ed{background:none!important;box-shadow:none!important}.ed:empty::before{content:none}.opt:has(.ed:empty),.opt:has(.sync:empty){display:none}}' +
     'body.pdf,body.pdf html{background:#fff}body.pdf #doc{padding:0}body.pdf .page{margin:0;box-shadow:none;min-height:0;height:296.5mm;overflow:hidden}body.pdf .ed{background:none}body.pdf .ed:empty::before{content:none}body.pdf .opt:has(.ed:empty),body.pdf .opt:has(.sync:empty){display:none}';
-  function docPage(title, body) {
-    return '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + DOC_CSS + '</style></head>' +
+  // 用紙に合わせて、@page の大きさ・ページの幅と高さを入れかえる（版37）
+  function docCss(paper) {
+    var P = PAPERS[paper] || PAPERS.a4p;
+    return DOC_CSS.replace('size:A4 portrait', 'size:' + P.css).replace('width:210mm;min-height:297mm', 'width:' + P.w + 'mm;min-height:' + P.h + 'mm').split('height:296.5mm').join('height:' + (P.h - 0.5) + 'mm');
+  }
+  function docPage(title, body, paper) {
+    return '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + docCss(paper) + '</style></head>' +
       // 書き直したら印を付ける。欄を空にしたら中身（残った改行）も消して、印刷・PDF で行ごと隠れるようにする
       '<body oninput="document.body.dataset.dirty=1;var t=event.target;if(t.classList&amp;&amp;t.classList.contains(&quot;ed&quot;)&amp;&amp;!t.innerText.trim())t.innerHTML=&quot;&quot;"><div id="doc">' + body + '</div></body></html>';
   }
@@ -480,9 +574,21 @@
       return '<figure>' + (imgs[i] ? '<img src="' + imgs[i] + '">' : '<div style="height:58mm"></div>') + '<figcaption><span class="small">' + esc(jpDate(p.shot)) + '</span>' + ed(v, key, '写真の説明') + '</figcaption></figure>';
     }).join('') + '</div>';
   }
+  // 台帳の並べ方（版37）：用紙の向きで列×段を決め、1枚分の枠の高さから写真と説明の高さを出す（単位 mm）
+  // ページの中身の高さ ＝ 用紙 − 上下の余白 24 − 見出し（題・工事名など）44 − 会社名 7 − ゆとり 4
+  function daichoLayout(paper, per) {
+    var P = PAPERS[paper] || PAPERS.a4p, land = P.w > P.h;
+    var map = land ? { 1: [1, 1], 2: [2, 1], 3: [3, 1], 4: [2, 2], 6: [3, 2], 8: [4, 2] } : { 1: [1, 1], 2: [1, 2], 3: [1, 3], 4: [2, 2], 6: [2, 3], 8: [2, 4] };
+    var cr = map[per] || [2, 2], cols = cr[0], rows = cr[1];
+    var cellH = (P.h - 24 - 44 - 7 - 4 - (rows - 1) * 4) / rows;
+    var side = cols === 1 && per > 1;
+    var descH = side ? Math.max(12, cellH - 3 * 5.6 - 1) : (cellH >= 80 ? 17 : cellH >= 55 ? 10 : 7);
+    var photoH = side ? cellH : Math.max(20, cellH - 2 * 5.6 - descH - 2);
+    return { cols: cols, rows: rows, cellH: cellH, side: side, descH: descH, photoH: photoH };
+  }
   var DOC_HTML = {
     daicho: function (site, v, list, imgs) {
-      var pages = [], per = 4, total = Math.ceil(list.length / per);
+      var per = docPer, L = daichoLayout(docPaper, per), pages = [], total = Math.ceil(list.length / per);
       for (var pg = 0; pg < total; pg++) {
         // 工事名などは1ページ目の欄を直す（2ページ目以降は同じ文字を出す）
         var top = pg === 0;
@@ -491,12 +597,19 @@
           '<tr class="opt"><th>工事場所</th><td colspan="3">' + cell('basho', '工事場所（住所）') + '</td></tr>' +
           '<tr class="opt"><th>発注者</th><td colspan="3">' + cell('hacchu', '発注者（お客様名）') + '</td></tr>' +
           '<tr class="opt"><th>工期・作成者</th><td colspan="3">' + cell('kikan', '工期・作成者') + '</td></tr></table>';
-        // 1ページに4枚（2列×2段。版35）：写真の下に番号・撮影日・撮影者・説明
-        var body = '<div class="d4">' + list.slice(pg * per, pg * per + per).map(function (p, k) {
+        // 選んだ枚数を、用紙に合わせた列×段に並べる（版37）。1列に2〜3枚のときは、写真を左・説明を右に（よくある台帳の形）
+        var body = '<div class="d4" style="grid-template-columns:repeat(' + L.cols + ',minmax(0,1fr))">' + list.slice(pg * per, pg * per + per).map(function (p, k) {
           var i = pg * per + k, key = 'c_' + p.id; if (v[key] == null) v[key] = p.comment;
-          return '<table class="d4c"><tr><td class="d4p">' + (imgs[i] ? '<img src="' + imgs[i] + '">' : '') + '</td></tr>' +
+          var img = imgs[i] ? '<img src="' + imgs[i] + '" style="max-height:' + (L.photoH - 3).toFixed(1) + 'mm">' : '';
+          var say = ed(v, key, '説明（工種・部位・状況など）');
+          if (L.side) {
+            return '<table class="d4c"><tr><td class="d4p" style="width:62%;height:' + L.cellH.toFixed(1) + 'mm">' + img + '</td>' +
+              '<td style="padding:0;vertical-align:top"><table class="d4i"><tr><th>番号</th><td>' + (i + 1) + '</td></tr><tr><th>撮影日</th><td>' + esc(jpDate(p.shot)) + '</td></tr><tr><th>撮影者</th><td>' + esc(p.employee) + '</td></tr>' +
+              '<tr><th>説明</th><td style="height:' + L.descH.toFixed(1) + 'mm">' + say + '</td></tr></table></td></tr></table>';
+          }
+          return '<table class="d4c"><tr><td class="d4p" style="height:' + L.photoH.toFixed(1) + 'mm">' + img + '</td></tr>' +
             '<tr><td style="padding:0"><table class="d4i"><tr><th>番号</th><td style="width:9mm">' + (i + 1) + '</td><th>撮影日</th><td>' + esc(jpDate(p.shot)) + '</td></tr><tr><th>撮影者</th><td colspan="3">' + esc(p.employee) + '</td></tr>' +
-            '<tr><th>説明</th><td colspan="3" style="height:17mm">' + ed(v, key, '説明（工種・部位・状況など）') + '</td></tr></table></td></tr></table>';
+            '<tr><th>説明</th><td colspan="3" style="height:' + L.descH.toFixed(1) + 'mm">' + say + '</td></tr></table></td></tr></table>';
         }).join('') + '</div>';
         pages.push('<div class="page">' + head + body + '<div class="co small">' + COMPANY + '</div></div>');
       }

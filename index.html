@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場クン</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v36.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v36.png">
+<link rel="icon" href="icons/icon-192-v37.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v37.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場クン">
@@ -84,6 +84,10 @@
   .shead-top { display: flex; justify-content: space-between; }
   .shead-top button { border: 1px solid var(--main); background: var(--white); color: var(--main); border-radius: 8px; padding: 3px 10px; font: inherit; font-size: .85rem; }
   #sh-name { font-size: 1.05rem; word-break: break-all; }
+  /* 現場名と「名前を変える」（版37） */
+  .sname { display: flex; align-items: center; gap: 8px; }
+  .sname b { flex: 1; min-width: 0; }
+  .sname .rename { flex: none; border: 1px solid var(--line); background: var(--white); color: var(--sub); border-radius: 8px; padding: 3px 8px; font: inherit; font-size: .8rem; white-space: nowrap; }
   #sh-note { height: 3.4em; font-size: .9rem; padding: 6px 8px; }
 
   /* 撮る：現場リスト（版16） */
@@ -242,7 +246,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場クン <span class="ver">版36</span></h1>
+    <h1>現場クン <span class="ver">版37</span></h1>
     <button id="sync" class="sync login" type="button" aria-label="ドライブと同期する">☁ 押して同期</button>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
   </header>
@@ -272,7 +276,7 @@
     <main id="shoot-site" hidden>
       <div class="site-head">
         <div class="shead-top"><button id="s-back" type="button">‹ 現場リスト</button><button id="s-see" type="button">この現場の写真</button></div>
-        <b id="s-name"></b>
+        <div class="sname"><b id="s-name"></b><button id="s-rename" class="rename" type="button">✏ 名前を変える</button></div>
         <textarea id="site-note" placeholder="この現場のコメント（工事の内容・注意点など）"></textarea>
       </div>
       <div class="list" id="list">
@@ -303,7 +307,7 @@
       <!-- 現場を開いたとき：現場名・現場のコメント（直せる） -->
       <div id="site-head" class="site-head" hidden>
         <div class="shead-top"><button id="back" type="button">‹ 現場の一覧</button><button id="grp-all" type="button">全部選ぶ</button></div>
-        <b id="sh-name"></b>
+        <div class="sname"><b id="sh-name"></b><button id="sh-rename" class="rename" type="button">✏ 名前を変える</button></div>
         <span id="sh-info" class="hint"></span>
         <textarea id="sh-note" placeholder="この現場のコメント（直せます）"></textarea>
         <span id="sh-filter" class="hint" hidden></span>
@@ -399,7 +403,7 @@
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：36（名前を「現場クン」に。Google の設定を現場クン専用に）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：37（現場名をあとから変えられるように。パソコン版の写真台帳で用紙・1ページの枚数を選べるように）</p>
   </section>
 </div>
 
@@ -457,8 +461,8 @@
   </section>
 </div>
 
-<script src="config.js?v=36"></script>
+<script src="config.js?v=37"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="app.js?v=36"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>
