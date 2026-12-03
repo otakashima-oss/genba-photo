@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>現場クン パソコン版</title>
-<link rel="icon" href="icons/icon-192-v40.png">
+<link rel="icon" href="icons/icon-192-v41.png">
 <style>
   :root { --main: #1f5fa8; --main-dark: #174a84; --ok: #1e7b3a; --rec: #d93025; --bg: #f3f6fa; --text: #1f2933; --sub: #5b6875; --line: #c9d3de; --white: #fff; --warn: #b26a00; }
   * { box-sizing: border-box; }
@@ -105,12 +105,15 @@
   .xb > b { margin-top: 6px; color: #1d4f91; }
   .xb label { display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
   .xb label:has(input:disabled) { color: var(--sub); cursor: default; }
+  .rsites { display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; margin-left: 26px; }
+  .rsites label { padding: 4px 10px; }
+  .xb #r-go { align-self: flex-start; font-size: 1.05rem; padding: 10px 18px; }
   .xb #x-go { align-self: flex-start; font-size: 1.05rem; padding: 10px 18px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>現場クン　パソコン版 <span class="ver">版40</span></h1>
+  <h1>現場クン　パソコン版 <span class="ver">版41</span></h1>
   <span class="sp"></span>
   <span class="who" id="who">未ログイン</span>
   <button id="login" type="button">Google でログイン</button>
@@ -143,6 +146,7 @@
           <button class="doc" type="button" data-doc="teian">📝 提案書</button>
           <button class="doc" type="button" data-doc="shiji">🛠 作業指示書</button>
           <span class="sp"></span>
+          <button id="s-delete" class="btn danger" type="button">🗑 削除</button>
           <button id="s-export" class="btn" type="button">💻 パソコンにコピー・移動</button>
           <label class="btn" for="add-file">📷 写真を追加</label><input id="add-file" type="file" accept="image/*" multiple hidden>
         </div>
@@ -198,6 +202,21 @@
   </div>
 </div>
 
+<!-- 削除（版41） -->
+<div id="del" class="modal" hidden>
+  <div class="box" style="width:min(620px,100%)">
+    <div class="bh"><b>🗑 削除</b><span class="sp"></span><button id="r-close" class="btn" type="button">✕ 閉じる</button></div>
+    <div class="bb xb">
+      <b>何を削除するか</b>
+      <label><input type="radio" name="r-what" value="sel" id="r-sel"> <span id="r-sel-t"></span></label>
+      <label><input type="radio" name="r-what" value="sites" id="r-sites-r"> <span>現場を丸ごと（写真・現場のコメント・保存した書類）。下で現場に印を付けてください（いくつでも）</span></label>
+      <div id="r-sites" class="rsites"></div>
+      <p class="hint">削除したものは Google ドライブのゴミ箱に入り、30日のあいだは戻せます。<b>携帯の現場クンからも、次の同期で消えます。</b>削除する前に、確認が出ます。</p>
+      <button id="r-go" class="btn danger" type="button">🗑 削除する</button>
+    </div>
+  </div>
+</div>
+
 <!-- パソコンにコピー・移動（版38） -->
 <div id="exp" class="modal" hidden>
   <div class="box" style="width:min(620px,100%)">
@@ -216,8 +235,8 @@
   </div>
 </div>
 
-<script src="config.js?v=40"></script>
+<script src="config.js?v=41"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="pc.js?v=40"></script>
+<script src="pc.js?v=41"></script>
 </body>
 </html>
