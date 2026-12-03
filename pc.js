@@ -1,4 +1,4 @@
-/* 現場クン パソコン版（版38：アプリのデータをパソコンのフォルダにコピー・移動、台帳の用紙・枚数の欄を見やすく。版37：現場名の変更・台帳の用紙と枚数）
+/* 現場クン パソコン版（版39：写真をつかんでほかのアプリへ持っていくとコピー、現場のコメント・写真のコメントの欄を全部の行が見える高さに。版38：アプリのデータをパソコンのフォルダにコピー・移動、台帳の用紙・枚数の欄を見やすく。版37：現場名の変更・台帳の用紙と枚数）
    - Google ドライブの「現場クン（アプリ）」フォルダの中に、現場ごとのフォルダを作って写真を分ける（携帯は今までどおり、この親フォルダに送る）
    - 携帯の「ドライブ受取」は appProperties（genba=v1）で探すので、フォルダを分けても受け取れる
    - 現場の一覧・写真・コメントの直し・現場のコメント・選ぶ・保存・消す・新しい現場・パソコンから写真を追加
@@ -282,6 +282,10 @@
 
   // ---------- 現場の写真 ----------
   var sel = {}, shown = [];
+  // コメント欄は、書いた行がすべて見える高さに広げる（スクロールさせない。版39）
+  function fitText(t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+  ['site-note', 'v-comment'].forEach(function (id) { $(id).addEventListener('input', function () { fitText(this); }); });
+  window.addEventListener('resize', function () { fitText($('site-note')); if (!$('viewer').hidden) fitText($('v-comment')); });
   function openSite(s) {
     if (cur !== s) sel = {};
     cur = s; store.set('cur', s);
@@ -289,6 +293,7 @@
     $('s-name').textContent = s;
     var f = folders[s]; $('s-open').hidden = !f; if (f) $('s-open').href = 'https://drive.google.com/drive/folders/' + f.id;
     if (document.activeElement !== $('site-note')) $('site-note').value = noteOf(s);
+    fitText($('site-note'));
     renderSites(); renderGrid();
   }
   function renderGrid() {
@@ -297,7 +302,7 @@
     if (!l.length) g.appendChild(el('div', 'empty', 'この現場の写真はまだありません。携帯から送るか、「📷 写真を追加」でパソコンの写真を入れてください。'));
     l.forEach(function (p, i) {
       var c = el('div', 'ph' + (sel[p.id] ? ' sel' : ''));
-      var pic = el('div', 'pic'), im = el('img'); im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer';
+      var pic = el('div', 'pic'), im = el('img'); im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.draggable = false;
       setThumb(im, p); pic.appendChild(im); c.appendChild(pic);
       var chk = el('button', 'chk', sel[p.id] ? '✓' : ''); chk.type = 'button'; chk.title = '選ぶ';
       chk.onclick = function (e) { e.stopPropagation(); if (sel[p.id]) delete sel[p.id]; else sel[p.id] = 1; renderGrid(); };
@@ -306,12 +311,27 @@
       if (p.comment) cap.appendChild(el('div', 'c', p.comment));
       c.appendChild(cap);
       c.onclick = function () { openViewer(i); };
+      dragOut(c, function () { return p; });
       g.appendChild(c);
     });
     var n = Object.keys(sel).filter(function (k) { return l.some(function (p) { return p.id === k; }); }).length;
-    $('sel-info').textContent = n ? n + '枚を選んでいます。書類には選んだ写真を使います。' : '写真の ○ を押すと選べます。書類には、選んだ写真（選ばなければ全部）を使います。';
+    $('sel-info').textContent = n ? n + '枚を選んでいます。書類には選んだ写真を使います。' : '写真の ○ を押すと選べます。書類には、選んだ写真（選ばなければ全部）を使います。写真をつかんでエクスプローラーや Word などへ持っていくと、写真がコピーされます。';
     $('sel-all').textContent = n && n === l.length ? '選ぶのをやめる' : '全部選ぶ';
     $('sel-save').hidden = $('sel-del').hidden = !n;
+  }
+  // 写真をつかんで、ほかのアプリ（エクスプローラー・デスクトップ・Word・Excel など）へ持っていくと、写真のファイルが写る（版39）
+  // Edge・Chrome の DownloadURL を使う。つかむ瞬間に写真がそろっている必要があるので、マウスを乗せたときに先に読んでおく
+  function dragOut(elm, getP) {
+    elm.draggable = true;
+    elm.addEventListener('mouseenter', function () { var p = getP(); if (p) photoUrl(p).catch(function () {}); });
+    elm.addEventListener('dragstart', function (e) {
+      var p = getP(), u = p && blobCache[p.fileId];
+      if (!u) { e.preventDefault(); show('写真を読み込んでいます。少し待ってから、もう一度つかんでください。'); if (p) photoUrl(p).catch(function () {}); return; }
+      var name = photoFileName(p, p.site);
+      e.dataTransfer.effectAllowed = 'copy';
+      e.dataTransfer.setData('DownloadURL', 'image/jpeg:' + name + ':' + u);
+      e.dataTransfer.setData('text/uri-list', u);
+    });
   }
   // 小さい写真：ドライブの thumbnailLink。読めなければ写真そのものを読む
   var blobCache = {};
@@ -523,7 +543,7 @@
     $('v-prev').disabled = vIdx <= 0; $('v-next').disabled = vIdx >= shown.length - 1;
     var im = $('v-img'); im.src = p.thumb || ''; photoUrl(p).then(function (u) { if (shown[vIdx] === p) im.src = u; }, function () {});
     $('v-meta').innerHTML = '<b>' + esc(p.site) + '</b><br>撮影日時：' + esc(p.shot) + '<br>撮影者：' + esc(p.employee) + (p.from ? '<br>' + esc(p.from) + ' さんから受け取り' : '');
-    $('v-comment').value = p.comment;
+    $('v-comment').value = p.comment; fitText($('v-comment'));
   }
   function saveViewerComment() {
     clearTimeout(vTimer);
@@ -535,6 +555,7 @@
   function closeViewer() { saveViewerComment(); $('viewer').hidden = true; vIdx = -1; renderGrid(); }
   $('v-comment').addEventListener('input', function () { clearTimeout(vTimer); vTimer = setTimeout(saveViewerComment, 1000); });
   $('v-close').onclick = closeViewer;
+  $('v-img').draggable = false; dragOut(document.querySelector('#viewer .big'), function () { return shown[vIdx]; });
   $('v-prev').onclick = function () { saveViewerComment(); if (vIdx > 0) { vIdx--; showViewer(); } };
   $('v-next').onclick = function () { saveViewerComment(); if (vIdx < shown.length - 1) { vIdx++; showViewer(); } };
   document.addEventListener('keydown', function (e) {
