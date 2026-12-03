@@ -318,7 +318,7 @@
       g.appendChild(c);
     });
     var n = Object.keys(sel).filter(function (k) { return l.some(function (p) { return p.id === k; }); }).length;
-    $('sel-info').textContent = n ? n + '枚を選んでいます。書類には選んだ写真を使います。' : '写真の ○ を押すと選べます。書類には、選んだ写真（選ばなければ全部）を使います。「📋 コピー」→ Excel・Word で Ctrl+V で写真を貼り付け。写真をつかんでエクスプローラーやデスクトップへ持っていくと、ファイルとしてコピーされます。';
+    $('sel-info').textContent = n ? n + '枚を選んでいます。書類には選んだ写真を使います。' : '写真の ○ を押すと選べます。書類には、選んだ写真（選ばなければ全部）を使います。「📋 コピー」→ Excel・Word で Ctrl+V で写真を貼り付け。';
     $('sel-all').textContent = n && n === l.length ? '選ぶのをやめる' : '全部選ぶ';
     $('sel-save').hidden = $('sel-del').hidden = !n;
   }
