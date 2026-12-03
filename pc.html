@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>現場クン パソコン版</title>
-<link rel="icon" href="icons/icon-192-v37.png">
+<link rel="icon" href="icons/icon-192-v38.png">
 <style>
   :root { --main: #1f5fa8; --main-dark: #174a84; --ok: #1e7b3a; --rec: #d93025; --bg: #f3f6fa; --text: #1f2933; --sub: #5b6875; --line: #c9d3de; --white: #fff; --warn: #b26a00; }
   * { box-sizing: border-box; }
@@ -88,9 +88,10 @@
   .viewer .big img { max-width: 100%; max-height: 70vh; display: block; }
   .viewer .side { flex: none; width: 300px; display: flex; flex-direction: column; gap: 8px; }
   .viewer .side textarea { min-height: 9em; }
-  .dopts { display: inline-flex; gap: 10px; align-items: center; font-size: .9rem; }
+  .dopts { flex: none; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; padding: 10px 16px; background: #e8f1fb; border-bottom: 1px solid #b9d3ee; font-size: 1.05rem; }
   .dopts[hidden] { display: none; }
-  .dopts select { font: inherit; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .dopts b { color: #1d4f91; }
+  .dopts select { font: inherit; font-weight: bold; padding: 6px 10px; border: 2px solid #1d6fd0; border-radius: 8px; background: #fff; cursor: pointer; }
   .form { display: grid; grid-template-columns: 9em 1fr; gap: 8px 12px; align-items: start; }
   .form label { padding-top: 7px; font-weight: 700; font-size: .92rem; }
   .form input, .form textarea { width: 100%; }
@@ -98,11 +99,16 @@
   .form .note { grid-column: 1 / -1; color: var(--sub); font-size: .88rem; margin: 0; }
   .form .row { display: flex; gap: 14px; align-items: center; padding-top: 6px; flex-wrap: wrap; }
   .hint { color: var(--sub); font-size: .88rem; }
+  .xb { display: flex; flex-direction: column; gap: 8px; }
+  .xb > b { margin-top: 6px; color: #1d4f91; }
+  .xb label { display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .xb label:has(input:disabled) { color: var(--sub); cursor: default; }
+  .xb #x-go { align-self: flex-start; font-size: 1.05rem; padding: 10px 18px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>現場クン　パソコン版 <span class="ver">版37</span></h1>
+  <h1>現場クン　パソコン版 <span class="ver">版38</span></h1>
   <span class="sp"></span>
   <span class="who" id="who">未ログイン</span>
   <button id="login" type="button">Google でログイン</button>
@@ -135,6 +141,7 @@
           <button class="doc" type="button" data-doc="teian">📝 提案書</button>
           <button class="doc" type="button" data-doc="shiji">🛠 作業指示書</button>
           <span class="sp"></span>
+          <button id="s-export" class="btn" type="button">💻 パソコンにコピー・移動</button>
           <label class="btn" for="add-file">📷 写真を追加</label><input id="add-file" type="file" accept="image/*" multiple hidden>
         </div>
         <textarea id="site-note" placeholder="この現場のコメント（工事の内容・注意点など）。書くと自動で保存します"></textarea>
@@ -172,23 +179,43 @@
   <div class="box" style="width:min(1000px,100%);height:100%">
     <div class="bh">
       <b id="d-title"></b><span id="d-info" class="hint"></span>
-      <span id="d-opts" class="dopts" hidden>
-        <label>用紙 <select id="d-paper"><option value="a4p">A4 縦</option><option value="a4l">A4 横</option><option value="a3p">A3 縦</option><option value="a3l">A3 横</option></select></label>
-        <label>1ページに <select id="d-per"><option value="1">1枚</option><option value="2">2枚</option><option value="3">3枚</option><option value="4">4枚</option><option value="6">6枚</option><option value="8">8枚</option></select></label>
-      </span>
       <span class="sp"></span>
       <button id="d-print" class="btn" type="button">🖨 印刷</button>
       <button id="d-save" class="btn main" type="button">💾 保存（ドライブに PDF）</button>
       <button id="d-pdf" class="btn ok" type="button">⬇ PDF をパソコンに保存</button>
       <button id="d-close" class="btn" type="button">✕ 閉じる</button>
     </div>
+    <div id="d-opts" class="dopts" hidden>
+      <b>台帳の形</b>
+      <label>用紙の大きさ <select id="d-paper"><option value="a4p">A4 縦</option><option value="a4l">A4 横</option><option value="a3p">A3 縦</option><option value="a3l">A3 横</option></select></label>
+      <label>1ページの写真の枚数 <select id="d-per"><option value="1">1枚</option><option value="2">2枚</option><option value="3">3枚</option><option value="4">4枚</option><option value="6">6枚</option><option value="8">8枚</option></select></label>
+      <span class="hint">選ぶと、すぐ下の台帳が作り直されます</span>
+    </div>
     <div class="hint" style="padding:6px 16px;background:#fffbe6;border-bottom:1px solid #f0e2a8">黄色の欄をクリックすると、文字を直接書き直せます。空の欄は印刷・PDF には出ません。書き直した内容は「保存」「印刷」のときに現場のフォルダへ記録し、次に開いたときも残ります。</div>
     <iframe id="d-frame" title="書類" style="flex:1;min-height:0;border:0;background:#8a96a5;width:100%"></iframe>
   </div>
 </div>
 
-<script src="config.js?v=37"></script>
+<!-- パソコンにコピー・移動（版38） -->
+<div id="exp" class="modal" hidden>
+  <div class="box" style="width:min(620px,100%)">
+    <div class="bh"><b>💻 パソコンにコピー・移動</b><span class="sp"></span><button id="x-close" class="btn" type="button">✕ 閉じる</button></div>
+    <div class="bb xb">
+      <b>どの写真を</b>
+      <label><input type="radio" name="x-what" value="sel" id="x-sel"> <span id="x-sel-t"></span></label>
+      <label><input type="radio" name="x-what" value="site"> <span id="x-site-t"></span></label>
+      <label><input type="radio" name="x-what" value="all"> <span id="x-all-t"></span></label>
+      <b>どうするか</b>
+      <label><input type="radio" name="x-how" value="copy"> <span><b>コピー</b>（ドライブにも残す）</span></label>
+      <label><input type="radio" name="x-how" value="move"> <span><b>移動</b>（パソコンに入れたあと、ドライブから消す。携帯の現場クンからも消えます）</span></label>
+      <p class="hint">ボタンを押して保存先のフォルダを選ぶと、その中に<b>現場ごとのフォルダ</b>を作り、写真・「写真の一覧.csv」（撮影日時・撮影者・コメント。Excel で開けます）・「現場のコメント.txt」・ドライブに保存した書類の PDF を入れます。同じ写真がもう入っていれば、入れ直しません。</p>
+      <button id="x-go" class="btn main" type="button">📁 保存先のフォルダを選んで始める</button>
+    </div>
+  </div>
+</div>
+
+<script src="config.js?v=38"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="pc.js?v=37"></script>
+<script src="pc.js?v=38"></script>
 </body>
 </html>

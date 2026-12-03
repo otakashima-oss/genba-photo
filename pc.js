@@ -1,4 +1,4 @@
-/* 現場クン パソコン版（版37：現場名の変更・台帳の用紙と枚数）
+/* 現場クン パソコン版（版38：アプリのデータをパソコンのフォルダにコピー・移動、台帳の用紙・枚数の欄を見やすく。版37：現場名の変更・台帳の用紙と枚数）
    - Google ドライブの「現場クン（アプリ）」フォルダの中に、現場ごとのフォルダを作って写真を分ける（携帯は今までどおり、この親フォルダに送る）
    - 携帯の「ドライブ受取」は appProperties（genba=v1）で探すので、フォルダを分けても受け取れる
    - 現場の一覧・写真・コメントの直し・現場のコメント・選ぶ・保存・消す・新しい現場・パソコンから写真を追加
@@ -350,6 +350,133 @@
       renderSites(); renderGrid(); show(l.length + '枚をドライブのゴミ箱に入れました。', 'good');
     }, function (e) { show(e.message, 'err'); });
   };
+  // ---------- パソコンにコピー・移動（版38） ----------
+  // 選んだフォルダの中に「現場名」のフォルダを作り、写真・写真の一覧.csv・現場のコメント.txt・ドライブに保存した書類（PDF）を入れる。
+  // 移動：パソコンに入れ終わった写真をドライブのゴミ箱へ（携帯も次の同期で消える）。現場の写真を全部移したら、現場のフォルダもゴミ箱へ
+  function dirName(s) { return String(s || '現場名なし').replace(/[\\\/:*?"<>|\r\n\t]/g, '_').replace(/[\s.]+$/, '').trim().slice(0, 80) || '現場名なし'; }
+  function photoFileName(p, site) { return ((p.shot || '').replace(/[-:]/g, '').replace(' ', '_') || 'nodate') + '_' + safeName(site) + '_' + String(p.id).slice(-6) + '.jpg'; }
+  function hasFile(dir, name) { return dir.getFileHandle(name).then(function () { return true; }, function () { return false; }); }
+  function writeFile(dir, name, data) {
+    return dir.getFileHandle(name, { create: true }).then(function (h) { return h.createWritable(); })
+      .then(function (w) { return w.write(data).then(function () { return w.close(); }); });
+  }
+  function driveBlob(fileId) { return api(G + '/' + fileId + '?alt=media', { raw: true }).then(function (r) { return r.blob(); }); }
+  function csvCell(s) { s = String(s == null ? '' : s); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function csvParse(t) {
+    var rows = [], row = [], f = '', i = 0, inq = false;
+    for (; i < t.length; i++) {
+      var c = t[i];
+      if (inq) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else inq = false; } else f += c; }
+      else if (c === '"') inq = true;
+      else if (c === ',') { row.push(f); f = ''; }
+      else if (c === '\n') { row.push(f.replace(/\r$/, '')); rows.push(row); row = []; f = ''; }
+      else f += c;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    return rows;
+  }
+  var CSV_NAME = '写真の一覧.csv', CSV_HEAD = ['ファイル名', '撮影日時', '撮影者', 'コメント'];
+  // 一覧は、前に入れた分を残して、今回の写真を足す（同じファイル名は今回の内容で）
+  function writeCsv(dir, rows) {
+    return dir.getFileHandle(CSV_NAME).then(function (h) { return h.getFile(); }).then(function (f) { return f.text(); }, function () { return ''; }).then(function (t) {
+      var old = csvParse(t.replace(/^﻿/, '')).slice(1).filter(function (r) { return r[0]; }), mine = {};
+      rows.forEach(function (r) { mine[r[0]] = 1; });
+      var all = old.filter(function (r) { return !mine[r[0]]; }).concat(rows).sort(function (a, b) { return (a[1] + a[0]).localeCompare(b[1] + b[0]); });
+      var text = '﻿' + [CSV_HEAD].concat(all).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+      return writeFile(dir, CSV_NAME, new Blob([text], { type: 'text/csv' }));
+    });
+  }
+  function expTargets() {
+    var what = (document.querySelector('input[name="x-what"]:checked') || {}).value;
+    if (what === 'all') return siteNames().map(function (s) { return { site: s, list: sitePhotos(s), whole: true }; });
+    if (what === 'sel') return [{ site: cur, list: sitePhotos(cur).filter(function (p) { return sel[p.id]; }), whole: false }];
+    return [{ site: cur, list: sitePhotos(cur), whole: true }];
+  }
+  function openExport() {
+    if (!cur) return;
+    var l = sitePhotos(cur), n = l.filter(function (p) { return sel[p.id]; }).length, sites = siteNames();
+    $('x-sel').disabled = !n; $('x-sel-t').textContent = n ? 'この現場の選んだ写真（' + n + '枚）' : 'この現場の選んだ写真（写真の ○ で選んでから）';
+    $('x-site-t').textContent = 'この現場の写真を全部（「' + cur + '」' + l.length + '枚）';
+    $('x-all-t').textContent = '全部の現場（' + sites.length + '現場・' + photos.length + '枚）';
+    (n ? $('x-sel') : document.querySelector('input[name="x-what"][value="site"]')).checked = true;
+    document.querySelector('input[name="x-how"][value="copy"]').checked = true;
+    $('x-go').disabled = false; $('x-close').disabled = false;
+    $('exp').hidden = false;
+  }
+  $('s-export').onclick = openExport;
+  $('x-close').onclick = function () { $('exp').hidden = true; };
+  $('x-go').onclick = function () {
+    if (!window.showDirectoryPicker) { show('このブラウザではパソコンのフォルダを選べません。Microsoft Edge か Google Chrome で開いてください。', 'err'); return; }
+    var targets = expTargets().filter(function (t) { return t.list.length || t.whole; }), move = (document.querySelector('input[name="x-how"]:checked') || {}).value === 'move';
+    var total = targets.reduce(function (a, t) { return a + t.list.length; }, 0);
+    if (!total && !targets.length) { show('写真がありません。', 'err'); return; }
+    if (move && !confirm(total + '枚の写真をパソコンに移します。\n\nパソコンに入れ終わった写真は、ドライブのゴミ箱に入れます（30日のあいだは戻せます）。\n携帯の「現場クン」からも、次の同期で消えます。\n' + (targets.some(function (t) { return t.whole; }) ? '現場の写真を全部移したときは、現場のフォルダ（現場のコメント・保存した書類）もゴミ箱に入れます。\n' : '') + '\nよろしいですか？')) return;
+    window.showDirectoryPicker({ id: 'genba-export', mode: 'readwrite', startIn: 'documents' }).then(function (rootDir) {
+      $('x-go').disabled = true; $('x-close').disabled = true;
+      var done = 0, skip = 0, fail = 0, moved = 0, docs = 0, goneSites = [];
+      function step() { show((move ? '移しています' : 'コピーしています') + '…　' + (done + skip + fail) + ' / ' + total + '枚', 'stay'); }
+      step();
+      return targets.reduce(function (pr, t) {
+        return pr.then(function () {
+          var dir, ok = [], rows = [];
+          return rootDir.getDirectoryHandle(dirName(t.site), { create: true }).then(function (d) {
+            dir = d;
+            return t.list.reduce(function (pp, p) {
+              return pp.then(function () {
+                var name = photoFileName(p, t.site);
+                return hasFile(dir, name).then(function (has) {
+                  if (has) { skip++; return; }
+                  return driveBlob(p.fileId).then(function (b) { return writeFile(dir, name, b); }).then(function () { done++; });
+                }).then(function () { ok.push(p); rows.push([name, p.shot, p.employee, p.comment]); }, function () { fail++; }).then(step);
+              });
+            }, Promise.resolve());
+          }).then(function () {
+            if (rows.length) return writeCsv(dir, rows);
+          }).then(function () {
+            var note = noteOf(t.site);
+            if (note) return writeFile(dir, '現場のコメント.txt', new Blob(['﻿' + note.replace(/\r?\n/g, '\r\n')], { type: 'text/plain' }));
+          }).then(function () {
+            // ドライブの現場のフォルダに保存した書類（PDF など）
+            var f = folders[t.site]; if (!t.whole || !f) return;
+            return listAll("'" + f.id + "' in parents and trashed=false", 'id,name,mimeType,appProperties').then(function (kids) {
+              return kids.filter(function (k) { var ap = k.appProperties || {}; return !ap.genba && !ap.genbaInfo && k.mimeType.indexOf('application/vnd.google-apps') !== 0; }).reduce(function (pp, k) {
+                return pp.then(function () {
+                  var nm = dirName(k.name);
+                  return hasFile(dir, nm).then(function (has) { if (!has) return driveBlob(k.id).then(function (b) { return writeFile(dir, nm, b); }).then(function () { docs++; }); });
+                });
+              }, Promise.resolve());
+            });
+          }).then(function () {
+            if (!move) return;
+            // パソコンに入った写真だけをゴミ箱へ
+            return ok.reduce(function (pp, p) {
+              return pp.then(function () { return api(G + '/' + p.fileId + '?fields=id', jsonOpt('PATCH', { trashed: true })).then(function () { moved++; photos = photos.filter(function (x) { return x !== p; }); delete sel[p.id]; }); });
+            }, Promise.resolve()).then(function () {
+              var f = folders[t.site];
+              if (!t.whole || ok.length !== t.list.length || sitePhotos(t.site).length || !f) return;
+              return api(G + '/' + f.id + '?fields=id', jsonOpt('PATCH', { trashed: true })).then(function () { delete folders[t.site]; delete infos[t.site]; goneSites.push(t.site); });
+            });
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        $('exp').hidden = true;
+        if (goneSites.indexOf(cur) >= 0 || (cur && !siteNames().some(function (s) { return s === cur; }))) { cur = ''; store.del('cur'); $('site-view').hidden = true; $('welcome').hidden = false; }
+        renderSites(); if (cur) renderGrid();
+        var msg = '選んだフォルダ「' + rootDir.name + '」に' + (move ? '移しました' : 'コピーしました') + '：写真 ' + done + '枚' + (skip ? '（' + skip + '枚はもう入っていたので、そのまま）' : '') + (docs ? '・書類 ' + docs + '件' : '') + '。';
+        if (move) msg += 'ドライブのゴミ箱に入れた写真 ' + moved + '枚' + (goneSites.length ? '・現場 ' + goneSites.length + 'か所' : '') + '。';
+        if (fail) msg += fail + '枚は読めなかったので、ドライブに残しています。もう一度お試しください。';
+        show(msg, fail ? 'err' : 'stay');
+      });
+    }, function (e) {
+      if (e && e.name === 'AbortError') return; // フォルダを選ぶのをやめた
+      throw e;
+    }).catch(function (e) {
+      $('x-go').disabled = false; $('x-close').disabled = false;
+      show(e && e.name === 'NotAllowedError' ? 'そのフォルダには書き込めません。「ドキュメント」の中などに新しいフォルダを作って、それを選んでください。' : ((e && e.message) || 'パソコンに保存できませんでした。'), 'err');
+      renderSites(); if (cur) renderGrid();
+    });
+  };
+
   // 現場のコメント：書くと少し待って保存
   var noteTimer;
   $('site-note').addEventListener('input', function () {
