@@ -522,7 +522,7 @@
   function docDefaults(kind, site) {
     var tanto = store.get('tanto') || '';
     if (kind === 'daicho') return { koji: site, sakusei: tanto };
-    if (kind === 'chosa') return { koji: site, kyaku: site.replace(/様?邸.*$/, '').replace(/[\s　].*$/, '').replace(/様$/, ''), chosasha: tanto, hi: today() };
+    if (kind === 'chosa') return { koji: site, chosasha: tanto, hi: today() };
     return { koji: site, shijisha: tanto, hi: today() };
   }
   function openDoc(kind) {
@@ -706,13 +706,16 @@
       var sync = '<script>document.addEventListener("input",function(e){var k=e.target.dataset&&e.target.dataset.k;if(!k)return;document.querySelectorAll(\'.sync[data-of="\'+k+\'"]\').forEach(function(s){s.textContent=e.target.innerText.trim();});});<\/script>';
       return pages.join('') + sync;
     },
-    // 現場調査書（版46）：一般的なひな形。欄はクリックして書ける
+    // 現場調査書（版47）：上に現場名・住所・調査者・調査日を小さくまとめ、あとは大きな「調査内容」の欄だけ（利用者の指示）
     chosa: function (site, v, list, imgs) {
-      return '<div class="page"><div style="display:flex;justify-content:space-between"><span>調査日：' + ed(v, 'hi', '調査日', 'span') + '</span><span>' + COMPANY + '</span></div>' +
-        '<h1 style="margin-top:3mm">現場調査書</h1>' +
-        '<table>' + row(v, 'koji', '現場名・工事名') + row(v, 'kyaku', 'お客様名') + row(v, 'basho', '現場の住所') + row(v, 'chosasha', '調査者') + row(v, 'tachiai', '立ち会い') +
-        row(v, 'mokuteki', '工事の内容・目的') + row(v, 'tatemono', '建物の状況（構造・築年数・屋根など）') + row(v, 'setsubi', '電気設備の状況（分電盤・契約容量など）') +
-        row(v, 'joken', '作業の条件（駐車・搬入・足場など）') + row(v, 'yobo', 'お客様のご要望') + row(v, 'chui', '気づいたこと・注意点') + row(v, 'biko', '備考') + '</table>' +
+      var th = 'style="width:18mm;white-space:nowrap;padding:1.5mm 2mm"', td = 'style="padding:1.5mm 2mm"', td2 = 'style="padding:1.5mm 2mm;width:38mm"';
+      return '<div class="page"><div style="text-align:right">' + COMPANY + '</div>' +
+        '<h1 style="margin-top:2mm">現場調査書</h1>' +
+        '<table style="table-layout:auto"><tr><th ' + th + '>現場名</th><td ' + td + '>' + ed(v, 'koji', '現場名') + '</td><th ' + th + '>調査日</th><td ' + td2 + '>' + ed(v, 'hi', '調査日') + '</td></tr>' +
+        '<tr><th ' + th + '>現場住所</th><td ' + td + '>' + ed(v, 'basho', '現場の住所') + '</td><th ' + th + '>調査者</th><td ' + td2 + '>' + ed(v, 'chosasha', '調査者') + '</td></tr></table>' +
+        '<div style="margin-top:4mm;font-weight:700">調査内容</div>' +
+        // 枠のどこを押しても、欄の最後から書ける
+        '<div onclick="var e=this.firstChild;if(event.target===this){e.focus();var r=document.createRange();r.selectNodeContents(e);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);}" style="cursor:text;border:1px solid #333;padding:2mm 3mm;min-height:' + (list.length ? 105 : 190) + 'mm;margin-top:1mm">' + ed(v, 'naiyo', '（クリックして調査内容を書く）') + '</div>' +
         (list.length ? '<div style="margin-top:4mm;font-weight:700">現場の写真</div>' + photoGrid(v, list, imgs) : '') + '</div>';
     },
     shiji: function (site, v, list, imgs) {
