@@ -2,7 +2,7 @@
    - Google ドライブの「現場クン（アプリ）」フォルダの中に、現場ごとのフォルダを作って写真を分ける（携帯は今までどおり、この親フォルダに送る）
    - 携帯の「ドライブ受取」は appProperties（genba=v1）で探すので、フォルダを分けても受け取れる
    - 現場の一覧・写真・コメントの直し・現場のコメント・選ぶ・保存・消す・新しい現場・パソコンから写真を追加
-   - 書類：工事写真台帳・提案書・作業指示書（印刷の画面から、印刷か PDF 保存）。入力した内容は、現場のフォルダの「現場の情報.json」に保存
+   - 書類：工事写真台帳・現場調査書・作業指示書（印刷の画面から、印刷か PDF 保存）。入力した内容は、現場のフォルダの「現場の情報.json」に保存
    許可は drive.file（このアプリが作ったファイルだけ）。携帯と同じクライアント ID なので、携帯が送った写真も扱える */
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -505,10 +505,11 @@
 
   // ---------- 書類（版27：書類をそのまま表示して、欄をクリックして直す → 印刷・保存） ----------
   // 書き直した内容は infos[現場].docs[種類] に { 欄のキー: 文字 } で残す（写真の説明は c_<写真id>）
-  var DOC_TITLE = { daicho: '工事写真台帳', teian: '提案書', shiji: '作業指示書' };
+  // 版46：提案書 → 現場調査書（chosa）。前に入れた提案書の内容は docs.teian に残っている（使わない）
+  var DOC_TITLE = { daicho: '工事写真台帳', chosa: '現場調査書', shiji: '作業指示書' };
   var PDF_LIB = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js';
   var curDoc = '', docSite = '', docList = [], docV = {}, docImgs = [], optDirty = false;
-  // 工事写真台帳の用紙と1ページの枚数（版37）。提案書・作業指示書は A4 縦のまま
+  // 工事写真台帳の用紙と1ページの枚数（版37）。現場調査書・作業指示書は A4 縦のまま
   var PAPERS = {
     a4p: { w: 210, h: 297, css: 'A4 portrait', fmt: 'a4', o: 'portrait' },
     a4l: { w: 297, h: 210, css: 'A4 landscape', fmt: 'a4', o: 'landscape' },
@@ -521,7 +522,7 @@
   function docDefaults(kind, site) {
     var tanto = store.get('tanto') || '';
     if (kind === 'daicho') return { koji: site, sakusei: tanto };
-    if (kind === 'teian') return { atena: site.replace(/様?邸.*$/, '').replace(/[\s　].*$/, '').replace(/様$/, ''), kenmei: site + ' のご提案', tanto: tanto, hi: today(), aisatsu: '平素より格別のお引き立てを賜り、誠にありがとうございます。下記のとおりご提案申し上げます。' };
+    if (kind === 'chosa') return { koji: site, kyaku: site.replace(/様?邸.*$/, '').replace(/[\s　].*$/, '').replace(/様$/, ''), chosasha: tanto, hi: today() };
     return { koji: site, shijisha: tanto, hi: today() };
   }
   function openDoc(kind) {
@@ -705,12 +706,13 @@
       var sync = '<script>document.addEventListener("input",function(e){var k=e.target.dataset&&e.target.dataset.k;if(!k)return;document.querySelectorAll(\'.sync[data-of="\'+k+\'"]\').forEach(function(s){s.textContent=e.target.innerText.trim();});});<\/script>';
       return pages.join('') + sync;
     },
-    teian: function (site, v, list, imgs) {
-      return '<div class="page"><div style="text-align:right">' + ed(v, 'hi', '日付', 'span') + '</div>' +
-        '<div style="font-size:14pt;border-bottom:1px solid #333;display:flex;gap:6px;width:90mm;margin:2mm 0 6mm"><div style="flex:1">' + ed(v, 'atena', 'お客様名') + '</div><div>様</div></div>' +
-        '<h1>ご　提　案　書</h1><div class="co"><b>' + COMPANY + '</b><div class="opt" style="display:flex;justify-content:flex-end;gap:4px">担当：' + ed(v, 'tanto', '担当者', 'span') + '</div></div>' +
-        '<div style="margin:3mm 0">' + ed(v, 'aisatsu', 'あいさつ文') + '</div>' +
-        '<table>' + row(v, 'kenmei', '件名') + row(v, 'genjo', '現在の状況') + row(v, 'naiyo', 'ご提案の内容') + row(v, 'kingaku', '概算金額') + row(v, 'kikan', '工事の期間') + row(v, 'yuko', '有効期限') + row(v, 'biko', '備考') + '</table>' +
+    // 現場調査書（版46）：一般的なひな形。欄はクリックして書ける
+    chosa: function (site, v, list, imgs) {
+      return '<div class="page"><div style="display:flex;justify-content:space-between"><span>調査日：' + ed(v, 'hi', '調査日', 'span') + '</span><span>' + COMPANY + '</span></div>' +
+        '<h1 style="margin-top:3mm">現場調査書</h1>' +
+        '<table>' + row(v, 'koji', '現場名・工事名') + row(v, 'kyaku', 'お客様名') + row(v, 'basho', '現場の住所') + row(v, 'chosasha', '調査者') + row(v, 'tachiai', '立ち会い') +
+        row(v, 'mokuteki', '工事の内容・目的') + row(v, 'tatemono', '建物の状況（構造・築年数・屋根など）') + row(v, 'setsubi', '電気設備の状況（分電盤・契約容量など）') +
+        row(v, 'joken', '作業の条件（駐車・搬入・足場など）') + row(v, 'yobo', 'お客様のご要望') + row(v, 'chui', '気づいたこと・注意点') + row(v, 'biko', '備考') + '</table>' +
         (list.length ? '<div style="margin-top:4mm;font-weight:700">現場の写真</div>' + photoGrid(v, list, imgs) : '') + '</div>';
     },
     shiji: function (site, v, list, imgs) {
