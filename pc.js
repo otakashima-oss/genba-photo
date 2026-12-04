@@ -714,8 +714,8 @@
         '<table style="table-layout:auto"><tr><th ' + th + '>現場名</th><td ' + td + '>' + ed(v, 'koji', '現場名') + '</td><th ' + th + '>調査日</th><td ' + td2 + '>' + ed(v, 'hi', '調査日') + '</td></tr>' +
         '<tr><th ' + th + '>現場住所</th><td ' + td + '>' + ed(v, 'basho', '現場の住所') + '</td><th ' + th + '>調査者</th><td ' + td2 + '>' + ed(v, 'chosasha', '調査者') + '</td></tr></table>' +
         '<div style="margin-top:4mm;font-weight:700">調査内容</div>' +
-        // 枠のどこを押しても、欄の最後から書ける
-        '<div onclick="var e=this.firstChild;if(event.target===this){e.focus();var r=document.createRange();r.selectNodeContents(e);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);}" style="cursor:text;border:1px solid #333;padding:2mm 3mm;min-height:' + (list.length ? 105 : 190) + 'mm;margin-top:1mm">' + ed(v, 'naiyo', '（クリックして調査内容を書く）') + '</div>' +
+        // 枠の高さは書いた行数＋1行（版48）。枠のどこを押しても、欄の最後から書ける
+        '<div onclick="var e=this.firstChild;if(event.target===this){e.focus();var r=document.createRange();r.selectNodeContents(e);r.collapse(false);var s=getSelection();s.removeAllRanges();s.addRange(r);}" style="cursor:text;border:1px solid #333;padding:2mm 3mm 1.6em;margin-top:1mm">' + ed(v, 'naiyo', '（クリックして調査内容を書く）') + '</div>' +
         (list.length ? '<div style="margin-top:4mm;font-weight:700">現場の写真</div>' + photoGrid(v, list, imgs) : '') + '</div>';
     },
     shiji: function (site, v, list, imgs) {
