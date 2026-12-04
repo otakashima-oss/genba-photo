@@ -94,6 +94,13 @@
   // 携帯の中の写真を、消されにくくする（ブラウザが容量不足で勝手に消さないように頼む）
   function askPersist() { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {} }
 
+  // ---------- 保存のしかた（版45） ----------
+  // drive_mode：'drive'＝Google ドライブを使う、'local'＝使わない（携帯だけ）、空＝まだ選んでいない（起動時に選んでもらう）
+  // 携帯だけのあいだは、同期・友だち（郵便受け）を止め、消した写真・現場もドライブへは伝えない。
+  // あとで「ドライブを使う」に戻したら（merge_next）、最初の同期で携帯とドライブの写真を両方残す：
+  //   ドライブにない携帯の写真は送り直し、携帯にないドライブの写真は携帯に入れる
+  function localMode() { return store.get('drive_mode') === 'local'; }
+
   // ---------- 撮影者 ----------
   function showWho() { $('who').textContent = store.get('employee') || '（未登録）'; }
   function openSettings() {
@@ -113,9 +120,45 @@
     if (ru !== store.get('relay_url') || rk !== store.get('relay_key')) { store.set('relay_url', ru); store.set('relay_key', rk); }
     setTimeout(function () { relayPull(true); }, 300);
     show(name + ' さんで登録しました。', 'good');
+    if (!store.get('drive_mode')) { openMode(true); return; } // 続けて保存のしかたを選ぶ（版45）
     if (ios || android) showInstall();
   };
   showWho();
+
+  // ---------- ⚙ アプリの設定：保存のしかた（版45） ----------
+  var modeFirst = false;
+  function openMode(first) {
+    modeFirst = !!first;
+    var m = store.get('drive_mode');
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="dmode"]'), function (x) { x.checked = x.value === m; });
+    $('mode-first').hidden = !first; $('mode-close').hidden = !!first;
+    $('settings').hidden = true; $('install').hidden = true; $('mode').hidden = false;
+  }
+  function applyMode() {
+    var l = localMode();
+    $('mode-bar').hidden = !l;
+    $('open-friends').hidden = l;
+    var fb = document.querySelector('.filters button[data-f="unsent"]'); if (fb) fb.hidden = l;
+    if (l && filter === 'unsent') { filter = 'all'; Array.prototype.forEach.call(document.querySelectorAll('.filters button'), function (x) { x.className = x.dataset.f === 'all' ? 'on' : ''; }); }
+    syncShow(hasToken() ? 'ok' : 'login');
+    if (recs) { updateBadge(); if (!$('v-past').hidden) renderPast(); }
+  }
+  $('open-mode').onclick = function () { openMode(false); };
+  $('mode-close').onclick = function () { $('mode').hidden = true; };
+  $('mode-save').onclick = function () {
+    var c = document.querySelector('input[name="dmode"]:checked');
+    if (!c) { show('「ドライブを使う」か「ドライブを使わない」を選んでください。', 'err'); return; }
+    var was = store.get('drive_mode'), v = c.value;
+    if (v === 'local' && was !== 'local' && !confirm('ドライブを使わない（携帯だけ）にします。\n\n写真はこの携帯の中だけになります。携帯をなくす・壊す・機種を変える・ホーム画面の現場クンを消すと、写真も消えます。パソコン版では見られません。\n\nよろしいですか？')) return;
+    store.set('drive_mode', v);
+    if (was === 'local' && v === 'drive') store.set('merge_next', '1');
+    if (v === 'local') { askPersist(); clearTimeout(syncTimer); }
+    $('mode').hidden = true; applyMode();
+    if (v === 'local') show(was === 'local' ? '携帯だけのモードです。' : '「ドライブを使わない（携帯だけ）」にしました。写真はドライブに送りません。', 'good');
+    else if (was === 'local') { show('「ドライブを使う」にしました。上の「☁ 押して同期」を押すと、携帯とドライブの写真を両方残して1つにします。', 'good'); scheduleSync(800); }
+    else { show('「ドライブを使う」にしました。', 'good'); scheduleSync(800); }
+    if (modeFirst) { modeFirst = false; if (ios || android) setTimeout(showInstall, 1500); }
+  };
 
   // ---------- 画面の切り替え（撮る／過去の写真） ----------
   function showView(v) {
@@ -151,7 +194,7 @@
   // 現場ごと消す（版29）：現場リストの名前と現場のコメントも消し、撮るときのリストに出さない
   function forgetSites(list, local) {
     if (!list.length) return;
-    if (!local) { var sq = jget('site_del', []); list.forEach(function (s) { if (sq.indexOf(s) < 0) sq.push(s); }); store.set('site_del', JSON.stringify(sq)); }
+    if (!local && !localMode()) { var sq = jget('site_del', []); list.forEach(function (s) { if (sq.indexOf(s) < 0) sq.push(s); }); store.set('site_del', JSON.stringify(sq)); }
     store.set('note_dirty', JSON.stringify(noteDirty().filter(function (s) { return list.indexOf(s) < 0; })));
     store.set('sites', JSON.stringify(sites().filter(function (x) { return list.indexOf(x) < 0; })));
     var n = notes(); list.forEach(function (s) { delete n[s]; }); store.set('site_notes', JSON.stringify(n));
@@ -189,12 +232,13 @@
     seq(mine, function (r) { r.site = to; r.siteAt = at; if (r.fileId) r.dirty = 1; return idb.putRecord(r); }).then(function () {
       moveSiteLocal(from, to, at, true);
       // ドライブの現場のフォルダ・ほかの端末で入れた写真は、次の同期で直す
-      var q = jget('site_ren', []); q.push({ from: from, to: to, at: at }); store.set('site_ren', JSON.stringify(q));
+      // 携帯だけのあいだは送らない（ドライブの写真は前の名前のまま残す。版45）
+      if (!localMode()) { var q = jget('site_ren', []); q.push({ from: from, to: to, at: at }); store.set('site_ren', JSON.stringify(q)); }
       return loadRecords();
     }).then(function () {
       if (!$('v-past').hidden) renderPast();
       if (curSite) { $('s-name').textContent = curSite; $('site-note').value = noteOf(curSite); }
-      show('現場名を「' + to + '」に変えました' + (exists ? '（「' + to + '」にまとめました）' : '') + '。ドライブも自動で直します。', 'good');
+      show('現場名を「' + to + '」に変えました' + (exists ? '（「' + to + '」にまとめました）' : '') + '。' + (localMode() ? '' : 'ドライブも自動で直します。'), 'good');
       scheduleSync(1000);
     }, function () { show('現場名を変えられませんでした。もう一度お試しください。', 'err'); loadRecords(); });
   }
@@ -363,7 +407,7 @@
       card.innerHTML = '<div class="left"><img alt=""><button class="del" type="button" aria-label="この写真を消す">🗑 消す</button></div><div class="body"><div class="meta"><b>' + (i + 1) + '枚目</b>　撮影日時：' + r.shot + '<span class="csent"></span></div>' +
         '<div class="cm"><textarea placeholder="コメント"></textarea></div></div>';
       card.querySelector('img').src = 'data:image/jpeg;base64,' + r.thumb;
-      if (r.sentAt) card.querySelector('.csent').textContent = '　☁ 同期済';
+      if (r.sentAt && !localMode()) card.querySelector('.csent').textContent = '　☁ 同期済';
       var ta = card.querySelector('textarea'); ta.value = r.comment || '';
       ta.addEventListener('input', function () { clearTimeout(cTimers[r.id]); cTimers[r.id] = setTimeout(function () { saveComment(r, ta.value); }, 500); });
       ['change', 'compositionend', 'blur'].forEach(function (ev) { ta.addEventListener(ev, function () { clearTimeout(cTimers[r.id]); saveComment(r, ta.value); }); });
@@ -411,7 +455,7 @@
   // ---------- 過去の写真：探す・並べる ----------
   var filter = 'all', sel = {}, shown = []; // shown：いま画面に並んでいる順（大きく見るときの前後に使う）
   function updateBadge() {
-    var n = recs.filter(function (r) { return !r.sentAt; }).length, b = $('unsent-badge');
+    var n = localMode() ? 0 : recs.filter(function (r) { return !r.sentAt; }).length, b = $('unsent-badge');
     b.hidden = !n; b.textContent = '未同期 ' + n; if ($('sync') && !syncing && $('sync').className.indexOf('ok') >= 0) syncShow('ok');
   }
   function norm(s) { return String(s || '').normalize ? String(s || '').normalize('NFKC').toLowerCase() : String(s || '').toLowerCase(); }
@@ -442,6 +486,7 @@
     var days = all.map(function (r) { return r.shot.slice(0, 10); }).sort();
     var range = days[0] === days[days.length - 1] ? dayLabel(days[0]) : dayLabel(days[0]) + '〜' + dayLabel(days[days.length - 1]);
     var s = el('span', 'sinfo', all.length + '枚・' + range + '　');
+    if (localMode()) return s;
     if (sent) s.appendChild(el('span', 'gsent', sent === all.length ? '☁ 全部同期済' : '☁ 同期済 ' + sent + '枚・'));
     if (sent < all.length) s.appendChild(el('span', 'unsent', '未同期 ' + (all.length - sent) + '枚'));
     return s;
@@ -518,7 +563,7 @@
         if (r.thumb) img.src = 'data:image/jpeg;base64,' + r.thumb;
         if (wide()) watchBig(img, r.id); // iPad：大きく並べるので、見えたら元の写真に入れかえる（ぼやけないように）
         pic.appendChild(img);
-        if (r.sentAt) pic.appendChild(el('div', 'sent', '☁ 同期済'));
+        if (r.sentAt && !localMode()) pic.appendChild(el('div', 'sent', '☁ 同期済'));
         var chk = el('button', 'chk', sel[r.id] ? '✓' : ''); chk.type = 'button'; chk.setAttribute('aria-label', 'この写真を選ぶ');
         chk.onclick = function (e) { e.stopPropagation(); if (sel[r.id]) delete sel[r.id]; else sel[r.id] = 1; renderPast(); };
         pic.appendChild(chk);
@@ -612,7 +657,10 @@
     // 写真が全部消える現場は、現場ごと消す（版29）
     var whole = []; recs.forEach(function (r) { if (on[r.id] && whole.indexOf(r.site) < 0 && recs.every(function (x) { return x.site !== r.site || on[x.id]; })) whole.push(r.site); });
     var wmsg = whole.length ? '\n\n次の現場は写真が全部なくなるので、現場ごと消します（撮るときの現場リストにも出なくなります。現場のコメントと、ドライブの現場のフォルダ（パソコン版で作った書類も）も消えます。ドライブのゴミ箱には30日残ります）：\n・' + whole.join('\n・') : '';
-    if (!confirm((whole.length === 1 && ids.length === bySite(whole[0]).length ? '現場「' + whole[0] + '」の写真 ' : '選んだ ') + ids.length + ' 枚を、携帯とドライブの両方から消します（ドライブのゴミ箱に30日残ります）。' + wmsg + (unsent ? '\n\n※ この中に、まだドライブに入っていない写真が ' + unsent + ' 枚あります。この写真は、どこにも残りません。' : '') + '\n\n消しますか？')) return;
+    var head = (whole.length === 1 && ids.length === bySite(whole[0]).length ? '現場「' + whole[0] + '」の写真 ' : '選んだ ') + ids.length + ' 枚を';
+    if (localMode()) { // 携帯だけ（版45）：ドライブには触らない
+      if (!confirm(head + '、この携帯から消します。' + (whole.length ? '\n\n次の現場は写真が全部なくなるので、現場ごと消します（現場のコメントも消えます）：\n・' + whole.join('\n・') : '') + '\n\n※ 携帯だけのモードなので、消した写真はもとに戻せません（前にドライブへ入れた写真は、ドライブには残っています）。\n\n消しますか？')) return;
+    } else if (!confirm(head + '、携帯とドライブの両方から消します（ドライブのゴミ箱に30日残ります）。' + wmsg + (unsent ? '\n\n※ この中に、まだドライブに入っていない写真が ' + unsent + ' 枚あります。この写真は、どこにも残りません。' : '') + '\n\n消しますか？')) return;
     queueDel(recs.filter(function (r) { return on[r.id]; }));
     forgetSites(whole);
     if (whole.indexOf(openSite) >= 0) openSite = ''; // 開いていた現場を消したら、現場の一覧に戻る
@@ -636,8 +684,8 @@
     if (r.from) meta.appendChild(el('span', 'from', r.from + ' さんから受け取り'));
     $('v-comment').value = r.comment || '';
     var s = $('v-sent');
-    s.className = 'vsent ' + (r.sentAt ? 'done' : 'not');
-    s.textContent = r.sentAt ? '☁ ドライブに入っています。直したコメントも自動でドライブに入ります' : 'まだドライブに入っていません（電波のある所で、自動で入ります）';
+    s.className = 'vsent ' + (r.sentAt || localMode() ? 'done' : 'not');
+    s.textContent = localMode() ? '📱 携帯だけのモード（この写真はドライブに送りません）' : r.sentAt ? '☁ ドライブに入っています。直したコメントも自動でドライブに入ります' : 'まだドライブに入っていません（電波のある所で、自動で入ります）';
     $('v-select').textContent = sel[r.id] ? '✓ 選んでいます（外す）' : 'この写真を選ぶ';
   }
   function saveViewerComment() {
@@ -664,7 +712,7 @@
   $('v-select').onclick = function () { var r = vRec(); if (!r) return; if (sel[r.id]) delete sel[r.id]; else sel[r.id] = 1; showViewer(); };
   $('v-del').onclick = function () {
     var r = vRec(); if (!r) return;
-    if (!confirm('この写真を、携帯とドライブの両方から消します（ドライブのゴミ箱に30日残ります）。' + (r.sentAt ? '' : '\n\n※ まだドライブに入っていない写真です。消すと、どこにも残りません。') + '\n\n消しますか？')) return;
+    if (!confirm(localMode() ? 'この写真を、この携帯から消します（携帯だけのモードなので、もとに戻せません）。\n\n消しますか？' : 'この写真を、携帯とドライブの両方から消します（ドライブのゴミ箱に30日残ります）。' + (r.sentAt ? '' : '\n\n※ まだドライブに入っていない写真です。消すと、どこにも残りません。') + '\n\n消しますか？')) return;
     queueDel([r]); idb.removeAll([r.id]).then(function () {
       delete sel[r.id];
       recs = recs.filter(function (x) { return x.id !== r.id; }); updateBadge();
@@ -844,6 +892,7 @@
   function markNote(site) { var l = noteDirty(); if (l.indexOf(site) < 0) { l.push(site); store.set('note_dirty', JSON.stringify(l)); } scheduleSync(4000); }
   // 携帯で消した写真：ドライブにあるものは、次の同期でドライブのゴミ箱へ（30日は戻せる）
   function queueDel(list) {
+    if (localMode()) return; // 携帯だけのあいだに消したものは、ドライブへ伝えない（版45）
     var q = delQueue(); list.forEach(function (r) { if (r && (r.fileId || r.sentAt) && q.indexOf(r.id) < 0) q.push(r.id); });
     store.set('del_queue', JSON.stringify(q)); scheduleSync();
   }
@@ -886,20 +935,23 @@
     return api('https://www.googleapis.com/drive/v3/files/' + id + '?fields=id', { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .catch(function (e) { if (e.status === 404) return null; throw e; });
   }
-  var syncing = false, syncAgain = false, syncTimer = null;
-  function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(function () { syncNow(false); }, ms == null ? 2500 : ms); }
+  var syncing = false, syncAgain = false, syncTimer = null; var mergedAt = 0; // 両方残したお知らせを、すぐあとの同期で消さない（版45）
+  function scheduleSync(ms) { clearTimeout(syncTimer); if (localMode()) return; syncTimer = setTimeout(function () { syncNow(false); }, ms == null ? 2500 : ms); }
   function syncShow(state, text) {
     var b = $('sync'), n = (recs || []).filter(function (r) { return !r.sentAt; }).length;
+    if (localMode()) { b.className = 'sync local'; b.textContent = '📱 携帯だけ'; return; }
     b.className = 'sync ' + state + (state === 'ok' && n ? ' wait' : '');
     b.textContent = text || (state === 'run' ? '☁ 同期中' : state === 'off' ? '📵 電波なし' : state === 'login' ? '☁ 押して同期' : state === 'err' ? '⚠ 押して同期' : n ? '☁ 未同期 ' + n : '☁ 同期済');
   }
   function syncNow(interactive) {
     if (syncing) { syncAgain = true; return; }
     if (!store.get('employee')) return;
+    if (localMode()) { syncShow('local'); return; }
     if (navigator.onLine === false) { syncShow('off'); if (interactive) show('電波がありません。写真は携帯にためておき、電波が戻ったら自動でドライブに入れます。', 'info'); return; }
     if (!hasToken() && !interactive) { syncShow('login'); return; }
     syncing = true; syncShow('run');
-    var tk, byRid = {}, patched = {}, st = { up: 0, down: 0, del: 0, gone: 0, fix: 0 }, changed = false, warn = '', folderBySite = {}, infoBySite = {};
+    var tk, byRid = {}, patched = {}, st = { up: 0, down: 0, del: 0, gone: 0, fix: 0, keep: 0 }, changed = false, warn = '', folderBySite = {}, infoBySite = {};
+    var merge = !!store.get('merge_next'); // 携帯だけ → ドライブを使う に戻した最初の同期（版45）
     // 現場のフォルダの名前を変える（版37）。新しい名前のフォルダがもうあれば、中身（パソコン版の書類など）をそちらへ移し、
     // 前のフォルダと「現場の情報.json」はゴミ箱へ（現場のコメントは携帯でまとめたものを、あとの 5. で書く）
     function renameFolder(from, to) {
@@ -1009,11 +1061,15 @@
       });
       // 名前が変わって写真がなくなった現場は、現場リスト・現場のコメントも新しい名前へ
       ren.forEach(function (x) { if (!recs.some(function (r) { return r.site === x[0]; })) moveSiteLocal(x[0], x[1], x[2], false); });
+      // 携帯だけ → ドライブを使う に戻した最初の同期（版45）：ドライブで消えていた写真も携帯から消さず、ドライブへ送り直す（両方残す）
+      var unlink = [];
+      if (merge && gone.length) { recs.forEach(function (r) { if (gone.indexOf(r.id) >= 0) { delete r.fileId; delete r.sentAt; delete r.dirty; unlink.push(r); } }); st.keep = gone.length; gone = []; }
       // 別のアカウントでログインしたときなどに、携帯の写真をまとめて消さないための歯止め
       if (gone.length > 5 && gone.length > linked / 2) { warn = 'ドライブから写真 ' + gone.length + ' 枚が見つかりません。いつもと違う Google アカウントでログインしていませんか？（携帯の写真は消していません）'; gone = []; }
       var dq = delQueue(), todo = [];
       Object.keys(byRid).forEach(function (rid) { if (!have[rid] && dq.indexOf(rid) < 0) todo.push(byRid[rid]); });
       return seq(ups, function (r) { st.fix++; changed = true; return idb.putRecord(r); })
+        .then(function () { if (unlink.length) { changed = true; syncAgain = true; } return seq(unlink, function (r) { return idb.putRecord(r); }); })
         .then(function () {
           if (!gone.length) return;
           st.gone = gone.length; changed = true; gone.forEach(function (id) { delete sel[id]; });
@@ -1078,8 +1134,13 @@
           if (interactive || !err.offline) show('ドライブと同期できませんでした。' + (err.message || '') + '（写真は携帯に残っています）', 'err');
         } else {
           syncShow('ok'); updateBadge(); setTimeout(function () { meSync(); mailPull(false); }, 500);
+          if (merge) { store.del('merge_next'); mergedAt = Date.now(); }
           if (warn) show(warn, 'err');
-          else if (interactive || st.down || st.gone) {
+          else if (merge) {
+            show('携帯とドライブの写真を、両方残して1つにしました。' + (st.up ? '携帯から送った ' + st.up + '枚。' : '') + (st.down ? 'ドライブから携帯に入れた ' + st.down + '枚。' : '') + (st.keep ? 'ドライブで消えていた ' + st.keep + '枚は、携帯から送り直します。' : ''), 'good');
+          } else if (Date.now() - mergedAt < 20000 && !st.down && !st.gone) {
+            // 両方残したお知らせのままにする
+          } else if (interactive || st.down || st.gone) {
             var parts = []; if (st.up) parts.push('送った ' + st.up + '枚'); if (st.down) parts.push('ドライブから入れた ' + st.down + '枚'); if (st.gone) parts.push('ドライブで消されていた ' + st.gone + '枚を携帯からも消しました'); if (st.del) parts.push('ドライブのゴミ箱へ ' + st.del + '枚'); if (st.fix) parts.push('コメントの更新 ' + st.fix + '件');
             show('ドライブと同期しました。' + (parts.length ? parts.join('、') + '。' : '変わったところはありません。'), 'good');
           }
@@ -1088,12 +1149,12 @@
       });
     });
   }
-  $('sync').onclick = function () { clearTimeout(syncTimer); syncNow(true); };
+  $('sync').onclick = function () { clearTimeout(syncTimer); if (localMode()) { openMode(false); return; } syncNow(true); };
   window.addEventListener('online', function () { scheduleSync(1000); });
   window.addEventListener('offline', function () { syncShow('off'); });
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') scheduleSync(800); });
 
-  // ---------- ほかの人に渡す（LINE・AirDrop） ----------
+  // ---------- ほかの人に渡す（AirDrop・クイック共有・Bluetooth。LINE は使わない：版45） ----------
   // 選んだ写真とコメントを1つのファイル（中身は JSON の文字。Android の共有で渡せるように .txt）にまとめる。
   // iPhone の共有画面は「押したその場」でしか開けないので、先にファイルを作り、もう一度押してもらう
   var SHARE_MARK = 'genba-photo-share';
@@ -1144,7 +1205,7 @@
     }, function (e) {
       if (e && e.name === 'AbortError') return; // 共有の画面を閉じただけ
       $('share-dl').hidden = false;
-      show('共有の画面を開けませんでした。「ファイルを保存する」で保存してから、LINE で送ってください。', 'err');
+      show('共有の画面を開けませんでした。「ファイルを保存する」で保存してください。', 'err');
     });
   };
   $('share-close').onclick = function () { $('share').hidden = true; };
@@ -1331,7 +1392,7 @@
       frSay('相手に、この QR を「📷 相手の QR を読む」で読んでもらってください。あなたも相手の QR を読むと「お互い登録済み」になります。');
     }).catch(function (e) { frSay(e.message); });
   };
-  $('fr-copy').onclick = function () { if (myInvite) copyText(myInvite, '招待リンクをコピーしました。LINE などで相手に送ってください。相手は、アプリの「👥 友だち」の欄に貼り付けて「追加」を押します。', frSay); };
+  $('fr-copy').onclick = function () { if (myInvite) copyText(myInvite, '招待リンクをコピーしました。メールなどで相手に送ってください。相手は、アプリの「👥 友だち」の欄に貼り付けて「追加」を押します。', frSay); };
   function copyText(t, okMsg, say) {
     function done() { say(okMsg); }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { prompt('このリンクをコピーしてください', t); });
@@ -1399,6 +1460,7 @@
   // ---------- 渡す：友だちの名前を押す ----------
   function showRelayNames() {
     var box = $('relay-names'), l = friends();
+    if (localMode()) { $('relay-to').hidden = true; $('share-filehelp').hidden = false; return; } // 携帯だけ：ファイルで渡すだけ（版45）
     $('relay-to').hidden = false; $('share-filehelp').hidden = l.some(function (f) { return f.mutual; });
     box.innerHTML = '';
     l.forEach(function (f) {
@@ -1480,7 +1542,7 @@
   var pulling = false, lastPull = 0;
   function mailPull(force) {
     var l = friends();
-    if (!l.length || !mbMe() || !mbMe().priv || !store.get('employee') || pulling || navigator.onLine === false || !$('clash').hidden || !window.GOOGLE_API_KEY) return;
+    if (localMode() || !l.length || !mbMe() || !mbMe().priv || !store.get('employee') || pulling || navigator.onLine === false || !$('clash').hidden || !window.GOOGLE_API_KEY) return;
     if (!force && Date.now() - lastPull < 20000) return;
     pulling = true; lastPull = Date.now();
     var taken = jget('mb_taken', {}), have = {}, got = [], froms = [], hello = false;
@@ -1528,7 +1590,7 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') mailPull(false); });
   setInterval(function () { if (document.visibilityState === 'visible') mailPull(false); }, 60000);
   // 同期のときに、この端末で変えた友だちの一覧をドライブへ。ほかの端末で変えた分も取り込む
-  function meSync() { if (hasToken() && (store.get('mb_dirty') || !mbMe())) return ensureMe(false).catch(function () {}); }
+  function meSync() { if (!localMode() && hasToken() && (store.get('mb_dirty') || !mbMe())) return ensureMe(false).catch(function () {}); }
 
   // ---------- 報告書PDF（版15） ----------
   // 選んだ写真で、事務所の報告書と同じ形（A4縦・1ページに3枚）の PDF を携帯の中で作る。
@@ -1835,7 +1897,7 @@
     // 🎤 のあとで読み直したときは、同じスクロール位置に戻す（版25）
     try { var ms = sessionStorage.getItem('mic_scroll'); if (ms !== null) { sessionStorage.removeItem('mic_scroll'); if (curSite) $('list').scrollTop = Number(ms) || 0; } } catch (e) {}
     relayPull(true); // 自分あての写真があれば、自動で受け取る（版23）
-    syncShow(hasToken() ? 'ok' : 'login'); scheduleSync(800); // ドライブと同期（版30）
+    applyMode(); scheduleSync(800); // ドライブと同期（版30）。携帯だけのときは同期しない（版45）
   });
 
   // ---------- ホーム画面に追加 ----------
@@ -1844,7 +1906,7 @@
   var android = /Android/.test(navigator.userAgent);
   var deferred = null;
   function showInstall(force) {
-    if (!force && (standalone || store.get('install_closed') || !$('settings').hidden)) return;
+    if (!force && (standalone || store.get('install_closed') || !$('settings').hidden || !$('mode').hidden)) return;
     $('settings').hidden = true; $('install').hidden = false;
     var unknown = !ios && !android;
     $('install-ios').hidden = !(ios || unknown);
@@ -1860,6 +1922,7 @@
     if (!store.get('employee')) openSettings();
   };
   if (!store.get('employee')) openSettings();
+  else if (!store.get('drive_mode')) openMode(true); // 起動時に、保存のしかたを選んでもらう（版45）
   else if (location.hash === '#install') showInstall(true);
   else if (ios || android) showInstall();
 

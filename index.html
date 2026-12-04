@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#1f5fa8">
 <title>現場クン</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192-v44.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon-v44.png">
+<link rel="icon" href="icons/icon-192-v45.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v45.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="現場クン">
@@ -47,12 +47,22 @@
   body { margin: 0; font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; -webkit-text-size-adjust: 100%; overflow: hidden; }
   .app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; }
 
-  header { flex: none; background: var(--main); color: var(--on-main); padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 8px; }
-  header h1 { font-size: 1.05rem; margin: 0; flex: none; }
+  header { flex: none; background: var(--main); color: var(--on-main); padding: 8px 10px; padding-top: calc(8px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 6px; }
+  header h1 { font-size: .95rem; margin: 0; flex: none; }
   header h1 .ver { display: inline-block; background: #f5a623; color: #fff; border-radius: 999px; font-size: .7rem; padding: 0 8px; vertical-align: 2px; margin-left: 2px; }
   .sync { margin-left: auto; flex: none; border: 1px solid rgba(255,255,255,.6); background: rgba(255,255,255,.15); color: #fff; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: .8rem; font-weight: 700; white-space: nowrap; }
   .sync.wait, .sync.login, .sync.err { background: #f5a623; border-color: #f5a623; }
   .sync.off { background: #5b6875; border-color: #5b6875; }
+  .sync.local { background: #5b6875; border-color: #5b6875; }
+  /* ⚙ アプリの設定（版45）：iPhone の「設定」アイコンのような、灰色の角丸の四角に歯車 */
+  .gear { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: linear-gradient(#e5e5ea, #8e8e93); box-shadow: 0 1px 2px rgba(0,0,0,.35); display: grid; place-items: center; cursor: pointer; }
+  .gear svg { width: 25px; height: 25px; display: block; }
+  .modebar { flex: none; background: #fff4d6; color: #7a5200; font-size: .75rem; font-weight: 700; padding: 4px 10px; text-align: center; border-bottom: 1px solid #f0d58a; }
+  .mopt { display: flex; gap: 10px; align-items: flex-start; border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 10px; background: #fff; cursor: pointer; }
+  .mopt:has(input:checked) { border-color: var(--main); background: #eef4fb; }
+  .mopt input { width: 22px; height: 22px; margin: 3px 0 0; flex: none; }
+  .mopt b { display: block; font-size: 1rem; }
+  .mopt .hint { margin: 4px 0 0; }
   .who { min-width: 0; max-width: 40%; background: rgba(255,255,255,.18); color: var(--on-main); border: 1px solid rgba(255,255,255,.5); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* 「撮る」「過去の写真」の切り替え */
@@ -247,10 +257,12 @@
 <body>
 <div class="app">
   <header>
-    <h1>現場クン <span class="ver">版44</span></h1>
+    <h1>現場クン <span class="ver">版45</span></h1>
     <button id="sync" class="sync login" type="button" aria-label="ドライブと同期する">☁ 押して同期</button>
     <button id="open-settings" class="who" type="button" aria-label="社員名を登録・変更する">👤 <span id="who">（未登録）</span></button>
+    <button id="open-mode" class="gear" type="button" aria-label="アプリの設定" title="アプリの設定"><svg viewBox="0 0 32 32" aria-hidden="true"><g fill="#4a4a50"><circle cx="16" cy="16" r="10"/><g id="gt"><rect x="14" y="2.5" width="4" height="6" rx="1"/></g><use href="#gt" transform="rotate(45 16 16)"/><use href="#gt" transform="rotate(90 16 16)"/><use href="#gt" transform="rotate(135 16 16)"/><use href="#gt" transform="rotate(180 16 16)"/><use href="#gt" transform="rotate(225 16 16)"/><use href="#gt" transform="rotate(270 16 16)"/><use href="#gt" transform="rotate(315 16 16)"/></g><circle cx="16" cy="16" r="6.5" fill="#d1d1d6"/><circle cx="16" cy="16" r="3" fill="#4a4a50"/></svg></button>
   </header>
+  <div id="mode-bar" class="modebar" hidden>📱 携帯だけのモード：写真はこの携帯の中だけです（ドライブに保存していません）</div>
   <nav class="tabs">
     <button id="tab-shoot" class="on" type="button">📷 撮る</button>
     <button id="tab-past" type="button">🗂 過去の写真<span id="unsent-badge" class="badge" hidden></span></button>
@@ -371,9 +383,9 @@
       <button id="share-friends" class="btn sub" type="button" style="margin-top:8px">👥 友だちを追加・見る</button>
       <p class="hint" style="margin-top:10px;border-top:1px dashed var(--line);padding-top:8px">または、ファイルで渡す：</p>
     </div>
-    <p class="hint" style="margin-top:8px">下のボタンで共有の画面が開きます。<b>AirDrop</b>（近くの iPhone・iPad に直接送る機能）か <b>LINE</b> を選んで送ってください。写真とコメントは1つのファイルにまとまって届きます。</p>
-    <p id="share-filehelp" class="hint" style="margin-top:6px"><b>受け取る側（iPhone・iPad）</b>：AirDrop で届いたファイルは「ファイル」アプリの「ダウンロード」に入ります。現場クンの右上の自分の名前を押して開く画面の「📥 ファイルから受け取る」を押し、出てきた画面で「ダウンロード」フォルダを開いて選ぶと、写真・写真のコメント・現場のコメントが入ります。<br><b>LINE で受け取ったとき</b>：ファイルを「ファイル」アプリに保存してから、同じように「📥 ファイルから受け取る」（右上の自分の名前から）で選びます。LINE のファイルは日にちがたつと開けなくなるので、早めに読み込んでください。</p>
-    <button id="share-go" class="btn sub" type="button" style="margin-top:12px">ファイルで渡す（AirDrop・LINE）</button>
+    <p class="hint" style="margin-top:8px">下のボタンで共有の画面が開きます。<b>iPhone・iPad どうし</b>は <b>AirDrop</b>、<b>Android どうし</b>は <b>クイック共有</b>（または <b>Bluetooth</b>）を選んで、近くの相手に直接送ってください。写真とコメントは1つのファイルにまとまって届きます。<br>※ iPhone と Android のあいだは、ほとんどの機種で AirDrop・Bluetooth が使えません。「⚙ 設定」で「ドライブを使う」にして、👥 友だちとして渡してください。</p>
+    <p id="share-filehelp" class="hint" style="margin-top:6px"><b>受け取る側（iPhone・iPad）</b>：AirDrop で届いたファイルは「ファイル」アプリの「ダウンロード」に入ります。現場クンの右上の自分の名前を押して開く画面の「📥 ファイルから受け取る」を押し、出てきた画面で「ダウンロード」フォルダを開いて選ぶと、写真・写真のコメント・現場のコメントが入ります。<br><b>受け取る側（Android）</b>：クイック共有・Bluetooth で届いたファイルは「ダウンロード」フォルダ（Bluetooth は、その中の「Bluetooth」フォルダのこともあります）に入ります。同じように「📥 ファイルから受け取る」（右上の自分の名前から）で選びます。</p>
+    <button id="share-go" class="btn sub" type="button" style="margin-top:12px">ファイルで渡す（AirDrop・クイック共有・Bluetooth）</button>
     <a id="share-dl" class="btn sub" style="text-align:center;text-decoration:none;margin-top:8px" hidden>ファイルを保存する（共有が使えない機種）</a>
     <button id="share-close" class="btn sub" type="button">閉じる</button>
   </section>
@@ -387,6 +399,7 @@
     <input id="employee" autocomplete="name" placeholder="例）山田 太郎">
     <p class="hint" style="margin-top:8px">撮った写真は、まずこの携帯（アプリの中）に保存されます。撮った写真は、電波があれば<b>自動で</b>あなたの Google ドライブの「現場クン（アプリ）」フォルダに入ります（ほかの人には見えません）。コメントを直したり写真を消したりしても、ドライブに自動で反映されます。パソコン版に同じアカウントでログインすると、同じ写真が見られます。<br>上の「☁ 押して同期」が出たときは、押して Google にログインし、「Google ドライブ」の許可にチェックを入れてください（許可は約1時間で切れます）。</p>
     <p class="hint" style="margin-top:6px">注意：「未同期」の写真は、まだこの携帯の中にしかありません。電波のある所で「☁ 押して同期」を押すと、ドライブに入ります。</p>
+    <p class="hint" style="margin-top:6px">ドライブを使わず、携帯だけで使うこともできます（右上の <b>⚙ 設定</b> で選びます）。</p>
     <details id="relay-box" style="margin-top:10px" hidden>
       <summary style="font-weight:700">🔁 受け渡し係（友だちに写真を渡す）の設定</summary>
       <p class="hint">会社の「受け渡し係」につなぐと、友だちに写真を渡せます。管理者から届いた「設定用リンク」を、下の「受け渡し係のアドレス」欄に<b>そのまま貼り付けて</b>「登録する」を押せば設定できます。</p>
@@ -399,11 +412,25 @@
       <button id="relay-link" class="btn sub" type="button">ほかの人用の設定用リンクを作る</button>
     </details>
     <button id="open-friends" class="btn sub" type="button">👥 友だち（写真を渡す相手）</button>
-    <label class="btn sub" style="text-align:center">📥 ファイルから受け取る（AirDrop・LINE で届いたもの）<input id="recv-file" type="file" multiple hidden></label>
+    <label class="btn sub" style="text-align:center">📥 ファイルから受け取る（AirDrop・クイック共有・Bluetooth で届いたもの）<input id="recv-file" type="file" multiple hidden></label>
     <button id="save-settings" class="btn" type="button">登録する</button>
     <button id="settings-close" class="btn sub" type="button">閉じる</button>
     <button id="open-install" class="btn sub" type="button">📲 ホーム画面への追加のしかた</button>
-    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：44（パソコン版の「読み直す」を「ドライブと同期」に。版43：パソコン版の案内文を整理。版42：過去の写真に「🗑 現場を削除」、「📥 ファイルから受け取る」はこの画面だけに）</p>
+    <p class="hint" style="margin-top:10px;text-align:center">アプリの版：45（⚙ 設定で「ドライブを使わない（携帯だけ）」を選べる。人に渡すのは AirDrop・クイック共有・Bluetooth。版44：パソコン版の「ドライブと同期」。版42：過去の写真に「🗑 現場を削除」、「📥 ファイルから受け取る」はこの画面だけに）</p>
+  </section>
+</div>
+
+<!-- ⚙ アプリの設定（版45）：保存のしかた。はじめて開いたとき（起動時）にも選んでもらう -->
+<div id="mode" class="overlay" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="mode-title">
+    <h2 id="mode-title">⚙ アプリの設定</h2>
+    <p id="mode-first" class="hint" style="color:var(--text);font-size:.95rem" hidden>はじめに、写真の<b>保存のしかた</b>を選んでください。あとから右上の ⚙ で、いつでも変えられます。</p>
+    <p class="hint" style="color:var(--text);margin-top:6px"><b>写真の保存のしかた</b></p>
+    <label class="mopt"><input type="radio" name="dmode" value="drive"><span><b>☁ Google ドライブを使う（おすすめ）</b><span class="hint" style="display:block">撮った写真は携帯に保存し、電波があれば自動で自分の Google ドライブにも入ります。携帯をなくしても写真は残ります。パソコン版で見られ、👥 友だちに渡せます（iPhone と Android のあいだも渡せます）。</span></span></label>
+    <label class="mopt"><input type="radio" name="dmode" value="local"><span><b>📱 ドライブを使わない（携帯だけ）</b><span class="hint" style="display:block">Google のログインは要りません。写真はこの携帯の中だけに残ります。<b style="display:inline;font-size:inherit;color:var(--rec)">携帯をなくす・壊す・機種を変える・ホーム画面の現場クンを消すと、写真も消えます。</b>パソコン版では見られません。人に渡すのはファイル（AirDrop・クイック共有・Bluetooth）だけです。</span></span></label>
+    <p class="hint" style="margin-top:10px">あとで「ドライブを使う」に変えたときは、<b>携帯とドライブの写真を両方残します</b>（携帯だけのあいだに携帯で消した写真も、ドライブにあれば携帯に戻ります）。</p>
+    <button id="mode-save" class="btn" type="button">これにする</button>
+    <button id="mode-close" class="btn sub" type="button">閉じる</button>
   </section>
 </div>
 
@@ -420,7 +447,7 @@
     <div id="fr-qrbox" class="frbox" hidden>
       <div id="fr-qr"></div>
       <p class="hint"><b id="fr-qrcode"></b></p>
-      <button id="fr-copy" class="btn sub" type="button">🔗 招待リンクをコピー（離れた相手に LINE などで送る）</button>
+      <button id="fr-copy" class="btn sub" type="button">🔗 招待リンクをコピー（離れた相手にメールなどで送る）</button>
     </div>
     <div id="fr-scanbox" class="frbox" hidden>
       <video id="fr-video" playsinline muted></video>
@@ -461,8 +488,8 @@
   </section>
 </div>
 
-<script src="config.js?v=44"></script>
+<script src="config.js?v=45"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
-<script src="app.js?v=44"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>
